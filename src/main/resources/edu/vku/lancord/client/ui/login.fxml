@@ -5,6 +5,7 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.PasswordField?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Font?>
 
@@ -28,14 +29,24 @@
             </VBox.margin>
         </Label>
 
-        <VBox alignment="CENTER_LEFT" spacing="8.0">
-            <Label text="SERVER IP" textFill="#B5BAC1">
-                <font>
-                    <Font name="System Bold" size="12.0" />
-                </font>
-            </Label>
-            <TextField fx:id="serverIpField" promptText="127.0.0.1" style="-fx-background-color: #1E1F22; -fx-text-fill: #DBDEE1;" />
-        </VBox>
+        <HBox spacing="12.0">
+            <VBox alignment="CENTER_LEFT" spacing="8.0" HBox.hgrow="ALWAYS">
+                <Label text="SERVER IP" textFill="#B5BAC1">
+                    <font>
+                        <Font name="System Bold" size="12.0" />
+                    </font>
+                </Label>
+                <TextField fx:id="serverIpField" maxWidth="Infinity" promptText="127.0.0.1" style="-fx-background-color: #1E1F22; -fx-text-fill: #DBDEE1;" />
+            </VBox>
+            <VBox alignment="CENTER_LEFT" spacing="8.0" prefWidth="100.0">
+                <Label text="PORT" textFill="#B5BAC1">
+                    <font>
+                        <Font name="System Bold" size="12.0" />
+                    </font>
+                </Label>
+                <TextField fx:id="serverPortField" prefWidth="100.0" promptText="8888" style="-fx-background-color: #1E1F22; -fx-text-fill: #DBDEE1;" />
+            </VBox>
+        </HBox>
 
         <VBox alignment="CENTER_LEFT" spacing="8.0">
             <Label text="USERNAME" textFill="#B5BAC1">

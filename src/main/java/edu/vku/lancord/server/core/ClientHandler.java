@@ -10,6 +10,8 @@ import edu.vku.lancord.server.db.FileRepo;
 import edu.vku.lancord.server.db.GroupRepo;
 import edu.vku.lancord.server.db.MessageRepo;
 import edu.vku.lancord.server.db.UserRepo;
+import edu.vku.lancord.server.observe.EventKind;
+import edu.vku.lancord.server.observe.ServerEventBus;
 
 import java.io.*;
 import java.net.Socket;
@@ -18,6 +20,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -25,19 +28,32 @@ public class ClientHandler implements Runnable {
     private Socket socket;
     private BufferedReader in;
     private PrintWriter out;
-    private User user;
-    
+    /** volatile: cửa sổ console đọc tên user từ FX thread trong khi thread mạng này ghi. */
+    private volatile User user;
+
     private static final String STORAGE_DIR = "server_storage/";
+
+    /** Chặn 1 dòng JSON khổng lồ làm phình heap server (chunk upload 512 KiB ~ 700 KB base64). */
+    private static final int MAX_LINE_CHARS = 12 * 1024 * 1024;
+
+    /** Nội dung tin nhắn hiện trên log của server console bị cắt còn 120 ký tự. */
+    private static final int PREVIEW_LIMIT = 120;
+
+    private final long connectedAt = System.currentTimeMillis();
+    private final String remoteAddress;
 
     public ClientHandler(Socket socket) {
         this.socket = socket;
+        this.remoteAddress = (socket == null || socket.getInetAddress() == null)
+                ? "?" : socket.getInetAddress().getHostAddress();
         try {
-            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-            out = new PrintWriter(socket.getOutputStream(), true);
+            // UTF-8 tường minh ở cả 2 chiều.
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), JsonUtil.CHARSET));
+            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), JsonUtil.CHARSET), true);
             // Ensure storage dir exists
             Files.createDirectories(Paths.get(STORAGE_DIR));
         } catch (IOException e) {
-            e.printStackTrace();
+            System.err.println("[ClientHandler] Không mở được luồng socket: " + e.getMessage());
         }
     }
 
@@ -45,40 +61,82 @@ public class ClientHandler implements Runnable {
         return user;
     }
 
+    /** IP của client — hiện ở bảng "Đang online" của server console. */
+    public String getRemoteAddress() {
+        return remoteAddress;
+    }
+
+    /** Thời điểm mở socket (ms) — console dùng để tính thời lượng kết nối. */
+    public long getConnectedAt() {
+        return connectedAt;
+    }
+
     @Override
     public void run() {
         try {
             String line;
             while ((line = in.readLine()) != null) {
+                if (line.length() > MAX_LINE_CHARS) {
+                    sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Message quá lớn")));
+                    break;
+                }
                 Message msg = JsonUtil.deserialize(line);
+                if (msg.getType() == null) {
+                    // Frame có enum lạ (hai máy lệch bản build) → bỏ qua, không giết phiên.
+                    continue;
+                }
                 handleMessage(msg);
             }
         } catch (Exception e) {
-            System.out.println("Client disconnected.");
+            System.err.println("[ClientHandler] Ngắt kết nối user="
+                    + (user == null ? "chưa đăng nhập" : user.getUsername()) + ": " + e);
         } finally {
             if (user != null) {
-                ServerManager.removeUser(user.getId());
+                // Truyền handler để chỉ xoá đúng phiên này: phiên mới của cùng user (sau khi server
+                // restart) không được bị xoá nhầm bởi thread cũ đang kết thúc.
+                ServerManager.removeUser(user.getId(), this);
             }
-            try {
-                socket.close();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+            closeQuietly();
         }
     }
 
-    public void sendMessage(Message message) {
+    public synchronized void sendMessage(Message message) {
         try {
-            String json = JsonUtil.serialize(message);
-            out.println(json);
+            out.println(JsonUtil.serialize(message));
+            if (out.checkError()) {
+                throw new IOException("socket đã đóng khi ghi");
+            }
         } catch (Exception e) {
-            e.printStackTrace();
+            System.err.println("[ClientHandler] Gửi thất bại cho user=" + displayName() + ": " + e.getMessage());
+            // Server đang dừng thì lỗi ghi là bình thường → chỉ báo sự kiện khi phiên còn sống.
+            if (socket != null && !socket.isClosed()) {
+                ServerEventBus.publish(EventKind.SEND_FAIL, displayName(), e.getMessage());
+            }
+            closeQuietly();
+        }
+    }
+
+    /** Đóng socket không ném lỗi — dùng khi client chết hoặc bị session mới thay thế. */
+    public void closeQuietly() {
+        try {
+            if (socket != null && !socket.isClosed()) {
+                socket.close();
+            }
+        } catch (IOException e) {
+            System.err.println("[ClientHandler] Lỗi đóng socket: " + e.getMessage());
         }
     }
 
     private void handleMessage(Message msg) {
         try {
             JsonNode payload = msg.getPayload();
+            // Chưa đăng nhập thì chỉ được LOGIN/REGISTER; mọi thao tác khác cần danh tính.
+            boolean allowedBeforeLogin = msg.getType() == MessageType.LOGIN
+                    || msg.getType() == MessageType.REGISTER;
+            if (user == null && !allowedBeforeLogin) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Chưa đăng nhập")));
+                return;
+            }
             switch (msg.getType()) {
                 case LOGIN:
                     handleLogin(payload);
@@ -130,10 +188,12 @@ public class ClientHandler implements Runnable {
                     handleGetFilesInContext(payload);
                     break;
                 default:
-                    System.out.println("Unknown message type: " + msg.getType());
+                    ServerEventBus.publish(EventKind.UNKNOWN_MESSAGE, displayName(), "type=" + msg.getType());
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            // Không dùng printStackTrace: log kèm ngữ cảnh để console thấy được nguyên nhân.
+            ServerEventBus.publish(EventKind.INTERNAL_ERROR, displayName(),
+                    "type=" + msg.getType() + " · " + e);
             sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Internal server error")));
         }
     }
@@ -142,16 +202,20 @@ public class ClientHandler implements Runnable {
         String username = payload.get("username").asText();
         String password = payload.get("password").asText();
         User u = UserRepo.findByUsername(username);
-        
+
         if (u == null || !org.mindrot.jbcrypt.BCrypt.checkpw(password, u.getPasswordHash())) {
+            ServerEventBus.publish(EventKind.LOGIN_FAIL, username,
+                    "sai mật khẩu hoặc không tồn tại · " + remoteAddress);
             sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Invalid username or password")));
             return;
         }
-        
+
         this.user = u;
         if (ServerManager.registerUser(u, this)) {
+            ServerEventBus.publish(EventKind.LOGIN_OK, u.getUsername(), "#" + u.getId() + " · " + remoteAddress);
             sendMessage(new Message(MessageType.LOGIN_RESP, JsonUtil.valueToTree(u)));
         } else {
+            ServerEventBus.publish(EventKind.LOGIN_FAIL, u.getUsername(), "server không nhận phiên mới");
             this.user = null;
             sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("User already online")));
         }
@@ -163,6 +227,7 @@ public class ClientHandler implements Runnable {
         
         User existingUser = UserRepo.findByUsername(username);
         if (existingUser != null) {
+            ServerEventBus.publish(EventKind.REGISTER_FAIL, username, "tên đã tồn tại");
             sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Username already exists")));
             return;
         }
@@ -171,8 +236,10 @@ public class ClientHandler implements Runnable {
         User u = UserRepo.createUser(username, passwordHash);
         
         if (u != null) {
+            ServerEventBus.publish(EventKind.REGISTER_OK, username, "#" + u.getId() + " · " + remoteAddress);
             sendMessage(new Message(MessageType.REGISTER_RESP, JsonUtil.valueToTree(u)));
         } else {
+            ServerEventBus.publish(EventKind.REGISTER_FAIL, username, "không tạo được user trong DB");
             sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Failed to create user")));
         }
     }
@@ -210,6 +277,10 @@ public class ClientHandler implements Runnable {
         
         ChatMessage chatMsg = MessageRepo.saveMessage(user.getId(), t, receiverId, content);
         chatMsg.setSenderName(user.getUsername());
+
+        String target = type == MessageType.SEND_DM ? "#" + receiverId : "nhóm #" + receiverId;
+        ServerEventBus.publish(type == MessageType.SEND_DM ? EventKind.CHAT_DM : EventKind.CHAT_GROUP,
+                user.getUsername(), "→ " + target + ": " + preview(content));
         
         Message notifyMsg = new Message(MessageType.NEW_MESSAGE_NOTIFY, JsonUtil.valueToTree(chatMsg));
         
@@ -235,7 +306,10 @@ public class ClientHandler implements Runnable {
         int contextId = payload.get("contextId").asInt();
 
         if (fileSize > FileRepo.MAX_FILE_SIZE) {
-            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("File exceeds 50MB limit")));
+            ServerEventBus.publish(EventKind.FILE_UPLOAD_START, user.getUsername(),
+                    originalName + " · " + humanSize(fileSize) + " · TỪ CHỐI: quá "
+                            + (FileRepo.MAX_FILE_SIZE / (1024 * 1024)) + " MB");
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("File vuot gioi han " + (FileRepo.MAX_FILE_SIZE / (1024 * 1024)) + " MB")));
             return;
         }
 
@@ -243,6 +317,8 @@ public class ClientHandler implements Runnable {
         FileMetadata meta = FileRepo.saveFileMetadata(user.getId(), contextType, contextId, originalName, storedName, fileSize);
         meta.setUploaderName(user.getUsername());
 
+        ServerEventBus.publish(EventKind.FILE_UPLOAD_START, user.getUsername(),
+                originalName + " · " + humanSize(fileSize) + " · " + contextType + " #" + contextId);
         sendMessage(new Message(MessageType.UPLOAD_FILE_RESP, JsonUtil.valueToTree(meta)));
     }
 
@@ -261,6 +337,9 @@ public class ClientHandler implements Runnable {
             if (Files.size(path) >= meta.getFileSize()) {
                 // Re-fetch to include uploaderName from DB join
                 meta = FileRepo.getFileMetadata(fileId);
+                // Không phát sự kiện cho từng chunk: 5 MB = 10 chunk × N client sẽ làm nghẽn UI.
+                ServerEventBus.publish(EventKind.FILE_UPLOAD_DONE, user.getUsername(),
+                        meta.getOriginalName() + " · " + humanSize(meta.getFileSize()));
                 ObjectNode notifyNode = (ObjectNode) JsonUtil.valueToTree(meta);
 
                 // Send FILE_UPLOAD_COMPLETE back to uploader
@@ -295,6 +374,8 @@ public class ClientHandler implements Runnable {
             if (Files.exists(path)) {
                 // Read and send in chunks (simplified: send whole file in one chunk for phase 1 demo, or small chunks)
                 byte[] data = Files.readAllBytes(path);
+                ServerEventBus.publish(EventKind.FILE_DOWNLOAD, user.getUsername(),
+                        meta.getOriginalName() + " · " + humanSize(data.length));
                 ObjectNode respNode = (ObjectNode) JsonUtil.valueToTree(meta);
                 respNode.put("data", data);
                 sendMessage(new Message(MessageType.DOWNLOAD_FILE_RESP, respNode));
@@ -327,6 +408,9 @@ public class ClientHandler implements Runnable {
         if (!members.contains(user.getId())) {
             members.add(user.getId());
         }
+
+        ServerEventBus.publish(EventKind.LIVE_START, user.getUsername(),
+                "nhóm #" + groupId + " · kênh #" + channelId + " · " + ip + ":" + port + " · senderId " + senderId);
         
         Message startMsg = new Message(MessageType.STREAM_STARTED, notifyNode);
         if (groupId == 1) { // General Channel
@@ -343,6 +427,9 @@ public class ClientHandler implements Runnable {
         String contextType = payload.has("contextType") ? payload.get("contextType").asText() : "GROUP";
         
         ServerManager.removeActiveStreamer(channelId, senderId);
+
+        ServerEventBus.publish(EventKind.LIVE_STOP, user.getUsername(),
+                "kênh #" + channelId + " · senderId " + senderId);
         
         ObjectNode notifyNode = JsonUtil.createObjectNode();
         notifyNode.put("channelId", channelId);
@@ -365,11 +452,15 @@ public class ClientHandler implements Runnable {
 
     private void handleCallRequest(JsonNode payload) throws Exception {
         int receiverId = payload.get("receiverId").asInt();
-        
+        boolean withVideo = payload.has("withVideo") && payload.get("withVideo").asBoolean();
+
+        ServerEventBus.publish(EventKind.CALL_REQUEST, user.getUsername(),
+                "→ #" + receiverId + (withVideo ? " (video)" : " (thoại)"));
+
         ObjectNode notifyNode = JsonUtil.createObjectNode();
         notifyNode.put("callerId", user.getId());
         notifyNode.put("callerName", user.getUsername());
-        notifyNode.put("withVideo", payload.has("withVideo") && payload.get("withVideo").asBoolean());
+        notifyNode.put("withVideo", withVideo);
         
         ServerManager.sendToUser(receiverId, new Message(MessageType.CALL_INCOMING, notifyNode));
     }
@@ -377,6 +468,8 @@ public class ClientHandler implements Runnable {
     private void handleCallAccept(JsonNode payload) throws Exception {
         int callerId = payload.get("callerId").asInt();
         int receiverId = user.getId();
+
+        ServerEventBus.publish(EventKind.CALL_ACCEPT, user.getUsername(), "nhận cuộc gọi từ #" + callerId);
         
         // We use callerId as the channelId for DMs for simplicity
         int channelId = callerId;
@@ -409,7 +502,9 @@ public class ClientHandler implements Runnable {
 
     private void handleCallReject(JsonNode payload) throws Exception {
         int callerId = payload.get("callerId").asInt();
-        
+
+        ServerEventBus.publish(EventKind.CALL_REJECT, user.getUsername(), "từ chối cuộc gọi từ #" + callerId);
+
         ObjectNode notifyNode = JsonUtil.createObjectNode();
         notifyNode.put("receiverId", user.getId());
         notifyNode.put("receiverName", user.getUsername());
@@ -421,6 +516,9 @@ public class ClientHandler implements Runnable {
         String type = payload.get("type").asText();
         int contextId = payload.get("contextId").asInt();
         List<ChatMessage> history = MessageRepo.getChatHistory(type, user.getId(), contextId);
+
+        ServerEventBus.publish(EventKind.HISTORY_LOAD, user.getUsername(),
+                type + " #" + contextId + " · " + history.size() + " tin");
 
         ObjectNode resp = JsonUtil.createObjectNode();
         resp.put("type", type);
@@ -459,5 +557,31 @@ public class ClientHandler implements Runnable {
         resp.set("files", JsonUtil.valueToTree(files));
 
         sendMessage(new Message(MessageType.FILES_IN_CONTEXT_RESP, resp));
+    }
+
+    private String displayName() {
+        return user == null ? "chưa đăng nhập" : user.getUsername();
+    }
+
+    /** Rút gọn nội dung tin nhắn cho dòng log: bỏ xuống dòng, tối đa 120 ký tự. */
+    private static String preview(String content) {
+        if (content == null) {
+            return "";
+        }
+        String flat = content.replace('\n', ' ').replace('\r', ' ').trim();
+        if (flat.length() <= PREVIEW_LIMIT) {
+            return flat;
+        }
+        return flat.substring(0, PREVIEW_LIMIT) + "…";
+    }
+
+    private static String humanSize(long bytes) {
+        if (bytes >= 1024L * 1024L) {
+            return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
+        }
+        if (bytes >= 1024L) {
+            return String.format(Locale.US, "%.0f KB", bytes / 1024.0);
+        }
+        return bytes + " B";
     }
 }

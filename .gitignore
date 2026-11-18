@@ -1,3 +1,4 @@
+﻿!.agents/
 target/
 !.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
@@ -34,10 +35,12 @@ build/
 ### Mac OS ###
 .DS_Store
 
-### Antigravity & Agent Files ###
-.agents/
+### Agent files (charter duoc commit, skill vendored thi khong) ###
+.agents/skills/*
+!.agents/skills/REGISTRY.md
+.claude/skills/
 .codegraph/
-AGENTS.md
+scratch/
 
 client_downloads/
 

@@ -40,7 +40,9 @@ CREATE TABLE IF NOT EXISTS messages (
     receiver_id INT NOT NULL, -- user_id if DM, channel_id if GROUP
     content TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE SET NULL,
+    -- MessageRepo.getChatHistory lọc theo (type, receiver_id) và sắp theo thời gian
+    INDEX idx_messages_type_receiver_time (type, receiver_id, created_at)
 );
 
 CREATE TABLE IF NOT EXISTS files (
@@ -52,5 +54,7 @@ CREATE TABLE IF NOT EXISTS files (
     stored_name VARCHAR(255) NOT NULL,
     file_size BIGINT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (uploader_id) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (uploader_id) REFERENCES users(id) ON DELETE SET NULL,
+    -- FileRepo.getFilesInContext lọc theo (context_type, context_id), sắp theo thời gian
+    INDEX idx_files_context_time (context_type, context_id, created_at)
 );

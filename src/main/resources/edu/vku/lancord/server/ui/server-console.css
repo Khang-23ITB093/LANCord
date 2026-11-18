@@ -1,0 +1,152 @@
+/* Server console — cùng bảng màu với discord-theme.css của client (Discord dark). */
+
+.server-root {
+    -fx-background-color: #313338;
+}
+
+.top-bar {
+    -fx-background-color: #1E1F22;
+}
+
+.top-bar .label {
+    -fx-text-fill: #DBDEE1;
+    -fx-font-size: 12px;
+}
+
+.title {
+    -fx-text-fill: #F2F3F5;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+.filter-bar {
+    -fx-background-color: #2B2D31;
+}
+
+.filter-bar .label {
+    -fx-text-fill: #B5BAC1;
+    -fx-font-size: 12px;
+}
+
+.section-title {
+    -fx-text-fill: #B5BAC1;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 4 2 4;
+}
+
+.status-bar {
+    -fx-background-color: #1E1F22;
+}
+
+.status-bar .label {
+    -fx-text-fill: #B5BAC1;
+    -fx-font-size: 12px;
+}
+
+/* Nút Start/Stop */
+.btn-start {
+    -fx-background-color: #248046;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.btn-stop {
+    -fx-background-color: #DA373C;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.btn-start:disabled,
+.btn-stop:disabled {
+    -fx-opacity: 0.45;
+}
+
+/* Trạng thái MySQL / server */
+.ip-badge {
+    -fx-background-color: #2B2D31;
+    -fx-background-radius: 4px;
+    -fx-padding: 3 8 3 8;
+    -fx-font-family: "Consolas", "Courier New", monospace;
+    -fx-text-fill: #DBDEE1;
+    -fx-text-overrun: ellipsis;
+    -fx-wrap-text: false;
+}
+
+.badge-ok {
+    -fx-text-fill: #3BA55D;
+}
+
+.badge-bad {
+    -fx-text-fill: #FAA81A;
+}
+
+/* Nhập port sai */
+.input-error {
+    -fx-border-color: #DA373C;
+    -fx-border-width: 2px;
+}
+
+/* Bảng hoạt động */
+.table-view {
+    -fx-background-color: #2B2D31;
+    -fx-table-cell-border-color: transparent;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #232428;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #B5BAC1;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.table-cell {
+    -fx-text-fill: #DBDEE1;
+    -fx-font-family: "Consolas", "Courier New", monospace;
+    -fx-font-size: 12px;
+}
+
+.table-row-cell {
+    -fx-background-color: #2B2D31;
+    -fx-border-color: transparent;
+}
+
+.table-row-cell:selected {
+    -fx-background-color: #404249;
+}
+
+/* Màu dòng theo nhóm sự kiện — selector có .table-row-cell để thắng style mặc định */
+.table-row-cell.row-system {
+    -fx-background-color: #1F2A33;
+}
+
+.table-row-cell.row-connect {
+    -fx-background-color: #23303A;
+}
+
+.table-row-cell.row-login {
+    -fx-background-color: #1E2F22;
+}
+
+.table-row-cell.row-logout {
+    -fx-background-color: #2A2A2E;
+}
+
+.table-row-cell.row-chat {
+    -fx-background-color: #262B36;
+}
+
+.table-row-cell.row-file {
+    -fx-background-color: #2E2A22;
+}
+
+.table-row-cell.row-call {
+    -fx-background-color: #24243A;
+}
+
+.table-row-cell.row-error {
+    -fx-background-color: #3A2326;
+}

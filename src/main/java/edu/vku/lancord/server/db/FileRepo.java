@@ -8,7 +8,7 @@ import java.util.List;
 
 public class FileRepo {
 
-    public static final long MAX_FILE_SIZE = 50L * 1024 * 1024; // 50 MB
+    public static final long MAX_FILE_SIZE = 10L * 1024 * 1024; // 10 MB - ha tu 50 MB truoc demo (download dang doc ca file vao RAM)
 
     public static FileMetadata saveFileMetadata(int uploaderId, String contextType, int contextId, String originalName, String storedName, long fileSize) throws SQLException {
         Connection conn = DatabaseManager.getConnection();

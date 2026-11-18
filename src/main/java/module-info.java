@@ -30,13 +30,17 @@ module edu.vku.lancord {
     exports edu.vku.lancord.client.ui.components;
     opens  edu.vku.lancord.client.ui.components to javafx.fxml;
 
+    // Không có FXML nào trong package này (chỉ còn TCPConnection) nên không cần opens.
     exports edu.vku.lancord.client.network;
-    opens  edu.vku.lancord.client.network to javafx.fxml;
 
     // ─── Server packages ───────────────────────────────────────────────────────
     exports edu.vku.lancord.server;
     exports edu.vku.lancord.server.core;
     exports edu.vku.lancord.server.db;
+
+    // Server console (FXML) — FXML loader cần quyền phản chiếu vào package này.
+    exports edu.vku.lancord.server.ui;
+    opens  edu.vku.lancord.server.ui to javafx.fxml;
 
     // ─── Common packages ───────────────────────────────────────────────────────
     exports edu.vku.lancord.common.model;
