@@ -68,3 +68,28 @@ files: xoá 2 file (client/network/UDPStream{Sender,Receiver}.java) · commit to
 next: bắt đầu Đợt 1 phần 2 (Client UI fixes) — 7 việc ở block 2026-11-04
 verify: build-ok (`.\mvnw.cmd clean package` = BUILD SUCCESS, target/LANCord.jar)
 ngoài-repo: none
+
+
+## antigravity · 2026-11-18T16:22+07:00 · task: dot1-part2-client-ui-fixes
+status: in-progress
+doing: Đợt 1 phần 2 (Client UI fixes) — reset context onAcceptCall, bắt ERROR, I/O ra khỏi FX thread, cảnh báo mất kết nối, client_downloads/{username}, dọn 5 catch rỗng + printStackTrace
+files: ClientMain.java, MainController.java, ChatFileMessageController.java, ChatAudioMessageController.java, ChatImageMessageController.java, ScreenCaptureThread.java, WebcamCaptureThread.java, UDPStreamReceiver.java
+next:
+  1. Thêm ClientMain.getDownloadDir() và refactor 6 điểm dùng
+  2. Đưa I/O file/image ra background thread trong message controllers
+  3. Sửa MainController (onAcceptCall, case ERROR, setOnDisconnected)
+  4. Dọn 5 catch rỗng + printStackTrace
+  5. Verify build package
+verify: chưa chạy
+ngoài-repo: none
+
+
+## antigravity · 2026-11-18T16:39+07:00 · task: dot1-part2-client-ui-fixes — kết thúc
+status: done
+doing: Hoàn thành toàn bộ Đợt 1 phần 2 (Client UI fixes & Thread Safety).
+files: sửa ClientMain.java, MainController.java, ChatFileMessageController.java, ChatAudioMessageController.java, ChatImageMessageController.java, ScreenCaptureThread.java, WebcamCaptureThread.java, UDPStreamReceiver.java, MediaViewer.java, LoginController.java, PROGRESS.md, WORKLOG.md
+next:
+  1. Kiểm thử thực tế đa client trên mạng LAN (hoặc localhost) cùng Server Console.
+  2. Tạo commit cho đợt fix Client UI khi được yêu cầu.
+verify: build-ok (`.\mvnw.cmd clean package` = BUILD SUCCESS, 9.748 s, 0 compiler warnings/errors, tạo `target/LANCord.jar`). Đã kiểm tra 0 catch rỗng, 0 printStackTrace ở client, 0 hardcode client_downloads.
+ngoài-repo: none

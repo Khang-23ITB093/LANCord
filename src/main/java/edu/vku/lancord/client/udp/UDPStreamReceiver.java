@@ -57,7 +57,9 @@ public class UDPStreamReceiver {
                 socket.receive(pkt);
                 processPacket(pkt);
             } catch (IOException e) {
-                if (running) e.printStackTrace();
+                if (running) {
+                    System.err.println("UDP receive packet error: " + e.getMessage());
+                }
             }
         }
     }
@@ -117,7 +119,9 @@ public class UDPStreamReceiver {
             } else {
                 socket.leaveGroup(group);
             }
-        } catch (IOException ignored) {}
+        } catch (IOException e) {
+            System.err.println("Notice: could not leave multicast group cleanly on stop: " + e.getMessage());
+        }
         socket.close();
         staleCleanup.shutdown();
     }

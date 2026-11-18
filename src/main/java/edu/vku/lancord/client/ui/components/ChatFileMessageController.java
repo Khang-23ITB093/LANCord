@@ -1,5 +1,6 @@
 package edu.vku.lancord.client.ui.components;
 
+import edu.vku.lancord.client.ClientMain;
 import edu.vku.lancord.client.ui.LoginController;
 import edu.vku.lancord.common.model.FileMetadata;
 import edu.vku.lancord.common.protocol.JsonUtil;
@@ -39,7 +40,6 @@ public class ChatFileMessageController {
     @FXML private Button actionButton;
     @FXML private Label statusLabel;
 
-    private static final String DOWNLOADS_DIR = "client_downloads/";
     private static final String[] AVATAR_COLORS = {
         "#5865F2", "#23A559", "#E91E63", "#FF9800",
         "#9C27B0", "#00BCD4", "#FAA61A", "#3BA55C"
@@ -94,7 +94,7 @@ public class ChatFileMessageController {
         }
 
         // Check if already downloaded
-        Path path = Paths.get(DOWNLOADS_DIR, meta.getOriginalName());
+        Path path = ClientMain.getDownloadDir().resolve(meta.getOriginalName());
         if (Files.exists(path)) {
             actionButton.setText("📂 Mở");
             statusLabel.setText("Already downloaded");
@@ -119,7 +119,7 @@ public class ChatFileMessageController {
         }
 
         // Check if already on disk
-        Path path = Paths.get(DOWNLOADS_DIR, fileMetadata.getOriginalName());
+        Path path = ClientMain.getDownloadDir().resolve(fileMetadata.getOriginalName());
         if (Files.exists(path)) {
             openFile(path.toFile());
             return;
@@ -130,28 +130,29 @@ public class ChatFileMessageController {
 
         // Register callback for when download response arrives
         FileDownloadRegistry.register(fileMetadata.getId(), (byte[] data) -> {
-            Platform.runLater(() -> {
+            new Thread(() -> {
                 try {
-                    Path dir = Paths.get(DOWNLOADS_DIR);
-                    if (!Files.exists(dir)) {
-                        Files.createDirectories(dir);
-                    }
+                    Path dir = ClientMain.getDownloadDir();
                     Path filePath = dir.resolve(fileMetadata.getOriginalName());
                     try (FileOutputStream fos = new FileOutputStream(filePath.toFile())) {
                         fos.write(data);
                     }
-                    statusLabel.setText("Saved to " + DOWNLOADS_DIR);
-                    actionButton.setDisable(false);
-                    actionButton.setText("📂 Mở");
+                    Platform.runLater(() -> {
+                        statusLabel.setText("Saved to " + dir.toString());
+                        actionButton.setDisable(false);
+                        actionButton.setText("📂 Mở");
 
-                    if (isVideo) {
-                        openFile(filePath.toFile());
-                    }
+                        if (isVideo) {
+                            openFile(filePath.toFile());
+                        }
+                    });
                 } catch (Exception e) {
-                    statusLabel.setText("Save failed: " + e.getMessage());
-                    actionButton.setDisable(false);
+                    Platform.runLater(() -> {
+                        statusLabel.setText("Save failed: " + e.getMessage());
+                        actionButton.setDisable(false);
+                    });
                 }
-            });
+            }, "file-saver-" + fileMetadata.getId()).start();
         });
 
         // Request file from server

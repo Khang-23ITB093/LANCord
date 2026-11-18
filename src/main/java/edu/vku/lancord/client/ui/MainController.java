@@ -3,6 +3,7 @@ package edu.vku.lancord.client.ui;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.vku.lancord.client.ClientMain;
 import edu.vku.lancord.client.udp.UDPStreamReceiver;
 import edu.vku.lancord.client.udp.UDPStreamSender;
 import edu.vku.lancord.client.udp.UDPHeader;
@@ -161,6 +162,17 @@ public class MainController {
         // Register message handler
         LoginController.connection.setOnMessageReceived(this::handleMessage);
 
+        // Register disconnection handler
+        LoginController.connection.setOnDisconnected(reason -> {
+            Platform.runLater(() -> {
+                showAlert("Mất kết nối", "Đã mất kết nối tới máy chủ (" + reason + "). Vui lòng khởi động lại ứng dụng.");
+                if (userProfileStatusLabel != null) {
+                    userProfileStatusLabel.setText("Disconnected");
+                    userProfileStatusLabel.setStyle("-fx-text-fill: #ED4245;");
+                }
+            });
+        });
+
         // Drain messages that arrived before this controller was ready
         Message pending;
         while ((pending = LoginController.pendingMessages.poll()) != null) {
@@ -226,14 +238,18 @@ public class MainController {
             p.put("type", "DM");
             p.put("contextId", target.getId());
             LoginController.connection.sendMessage(new Message(MessageType.GET_CHAT_HISTORY, p));
-        } catch (Exception e) { e.printStackTrace(); }
+        } catch (Exception e) {
+            System.err.println("Failed to fetch DM chat history: " + e.getMessage());
+        }
 
         try {
             ObjectNode p = JsonUtil.createObjectNode();
             p.put("contextType", "DM");
             p.put("contextId", target.getId());
             LoginController.connection.sendMessage(new Message(MessageType.GET_FILES_IN_CONTEXT, p));
-        } catch (Exception e) { e.printStackTrace(); }
+        } catch (Exception e) {
+            System.err.println("Failed to fetch DM files in context: " + e.getMessage());
+        }
     }
 
     private void openGroup(int groupId, String groupName) {
@@ -249,14 +265,18 @@ public class MainController {
             p.put("type", "GROUP");
             p.put("contextId", groupId);
             LoginController.connection.sendMessage(new Message(MessageType.GET_CHAT_HISTORY, p));
-        } catch (Exception e) { e.printStackTrace(); }
+        } catch (Exception e) {
+            System.err.println("Failed to fetch Group chat history: " + e.getMessage());
+        }
 
         try {
             ObjectNode p = JsonUtil.createObjectNode();
             p.put("contextType", "GROUP");
             p.put("contextId", groupId);
             LoginController.connection.sendMessage(new Message(MessageType.GET_FILES_IN_CONTEXT, p));
-        } catch (Exception e) { e.printStackTrace(); }
+        } catch (Exception e) {
+            System.err.println("Failed to fetch Group files in context: " + e.getMessage());
+        }
     }
 
     private void syncVideoUIVisibility() {
@@ -369,8 +389,14 @@ public class MainController {
                     case STREAM_STOPPED       -> handleStreamStopped(msg.getPayload());
                     case CALL_INCOMING        -> handleCallIncoming(msg.getPayload());
                     case CALL_REJECTED        -> handleCallRejected(msg.getPayload());
+                    case ERROR                -> {
+                        String errMsg = msg.getPayload() != null ? msg.getPayload().asText() : "Lỗi không xác định từ máy chủ";
+                        showAlert("Lỗi máy chủ", errMsg);
+                    }
                 }
-            } catch (Exception e) { e.printStackTrace(); }
+            } catch (Exception e) {
+                System.err.println("Error processing incoming message: " + e.getMessage());
+            }
         });
     }
 
@@ -512,7 +538,9 @@ public class MainController {
                 ? MessageType.SEND_DM : MessageType.SEND_GROUP_MSG;
             LoginController.connection.sendMessage(new Message(type, payload));
             tf.clear();
-        } catch (Exception e) { e.printStackTrace(); }
+        } catch (Exception e) {
+            System.err.println("Failed to send chat message: " + e.getMessage());
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -533,8 +561,8 @@ public class MainController {
         File file = chooser.showOpenDialog(ownerNode.getScene().getWindow());
         if (file == null) return;
 
-        if (file.length() > 50L * 1024 * 1024) {
-            showAlert("File too large", "Maximum file size is 50 MB.");
+        if (file.length() > 10L * 1024 * 1024) {
+            showAlert("File too large", "Maximum file size is 10 MB.");
             return;
         }
 
@@ -551,7 +579,7 @@ public class MainController {
                 LoginController.connection.sendMessage(
                     new Message(MessageType.UPLOAD_FILE_INIT, initPayload));
             } catch (Exception e) {
-                e.printStackTrace();
+                System.err.println("Upload preparation failed: " + e.getMessage());
                 Platform.runLater(() -> showAlert("Upload failed", e.getMessage()));
             }
         }).start();
@@ -585,7 +613,9 @@ public class MainController {
                 offset = end;
                 Thread.sleep(5);
             }
-        } catch (Exception e) { e.printStackTrace(); }
+        } catch (Exception e) {
+            System.err.println("Error streaming file chunks: " + e.getMessage());
+        }
     }
 
     private void handleFileUploadComplete(JsonNode payload, boolean isMyUpload) throws Exception {
@@ -650,7 +680,9 @@ public class MainController {
                 
                 activeChatBox().getChildren().add(
                     buildTextMessage("System", "Ringing...", new Date()));
-            } catch (Exception e) { e.printStackTrace(); }
+            } catch (Exception e) {
+                System.err.println("Failed to request DM stream: " + e.getMessage());
+            }
         }
     }
 
@@ -673,18 +705,36 @@ public class MainController {
     public void onAcceptCall() {
         if (pendingCallerId == -1) return;
         try {
+            int callerId = pendingCallerId;
             ObjectNode resp = JsonUtil.createObjectNode();
-            resp.put("callerId", pendingCallerId);
-            
-            if (!currentContextType.equals("DM") || currentContextId != pendingCallerId) {
+            resp.put("callerId", callerId);
+
+            User caller = null;
+            if (currentOnlineUsers != null) {
+                for (User u : currentOnlineUsers) {
+                    if (u != null && u.getId() == callerId) {
+                        caller = u;
+                        break;
+                    }
+                }
+            }
+
+            if (caller != null) {
+                openDM(caller);
+            } else if (!currentContextType.equals("DM") || currentContextId != callerId) {
                 currentContextType = "DM";
-                currentContextId = pendingCallerId;
+                currentContextId = callerId;
+                String cName = incomingCallNameText.getText().replace("Cuộc gọi đến từ ", "");
+                dmNameLabel.setText(cName);
+                dmChatBox.getChildren().clear();
                 showPanel(dmPanel);
             }
+
             LoginController.connection.sendMessage(new Message(MessageType.CALL_ACCEPT, resp));
-            
             hideCallOverlay();
-        } catch (Exception e) { e.printStackTrace(); }
+        } catch (Exception e) {
+            System.err.println("Error accepting call: " + e.getMessage());
+        }
     }
 
     @FXML
@@ -696,7 +746,9 @@ public class MainController {
             LoginController.connection.sendMessage(new Message(MessageType.CALL_REJECT, resp));
             
             hideCallOverlay();
-        } catch (Exception e) { e.printStackTrace(); }
+        } catch (Exception e) {
+            System.err.println("Failed to reject call: " + e.getMessage());
+        }
     }
     
     private void hideCallOverlay() {
@@ -733,7 +785,9 @@ public class MainController {
             payload.put("channelId", groupIdToUse);
             payload.put("groupId", groupIdToUse);
             LoginController.connection.sendMessage(new Message(MessageType.STREAM_START, payload));
-        } catch (Exception e) { e.printStackTrace(); }
+        } catch (Exception e) {
+            System.err.println("Failed to start stream: " + e.getMessage());
+        }
     }
 
     // ── Server confirms stream session ──────────────────────────────────────
@@ -835,7 +889,7 @@ public class MainController {
             }
             syncVideoUIVisibility();
         } catch (Exception e) {
-            e.printStackTrace();
+            System.err.println("Streaming session error: " + e.getMessage());
             showAlert("Streaming Error", "Failed to start streaming: " + e.getMessage());
         }
     }
@@ -921,7 +975,9 @@ public class MainController {
                             syncVideoUIVisibility();
                         });
                     }
-                } catch (java.io.IOException e) { e.printStackTrace(); }
+                } catch (java.io.IOException e) {
+                    System.err.println("Failed to decode video frame: " + e.getMessage());
+                }
             }
         }
     }
@@ -976,7 +1032,9 @@ public class MainController {
                     payload.put("groupId", activeCallId);
                     payload.put("senderId", mySenderId); 
                     LoginController.connection.sendMessage(new Message(MessageType.STREAM_STOP, payload));
-                } catch (Exception e) { e.printStackTrace(); }
+                } catch (Exception e) {
+                    System.err.println("Failed to send STREAM_STOP: " + e.getMessage());
+                }
             }
         }
 
@@ -1080,7 +1138,7 @@ public class MainController {
                         screenCapture = new ScreenCaptureThread(currentStreamSender);
                         screenCapture.start();
                     } catch (java.awt.AWTException e) {
-                        e.printStackTrace();
+                        System.err.println("Screen capture init error: " + e.getMessage());
                         btnScreen.setSelected(false);
                     }
                 } else {
@@ -1120,7 +1178,7 @@ public class MainController {
             ctrl.setData(sender, content, timestamp);
             return node;
         } catch (Exception e) {
-            e.printStackTrace();
+            System.err.println("Failed to load ChatTextMessage component: " + e.getMessage());
             Label fallback = new Label(sender + ": " + content);
             fallback.setStyle("-fx-text-fill: #DBDEE1; -fx-padding: 4 16;");
             return fallback;
@@ -1205,7 +1263,7 @@ public class MainController {
 
     private void loadLocalUploadPaths() {
         try {
-            File dir = new File("client_downloads");
+            File dir = ClientMain.getDownloadDir().toFile();
             File file = new File(dir, "upload_cache.properties");
             if (file.exists()) {
                 Properties props = new Properties();
@@ -1221,7 +1279,7 @@ public class MainController {
 
     private void saveLocalUploadPaths() {
         try {
-            File dir = new File("client_downloads");
+            File dir = ClientMain.getDownloadDir().toFile();
             if (!dir.exists()) dir.mkdirs();
             Properties props = new Properties();
             for (Map.Entry<Integer, String> entry : localUploadPaths.entrySet()) {

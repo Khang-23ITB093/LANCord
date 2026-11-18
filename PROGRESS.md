@@ -144,4 +144,15 @@ Tài liệu này theo dõi tiến độ thực tế của dự án LANCord.
 
 **Chưa chạy được (cần người chạy):**
 - Kịch bản GUI cần MySQL + desktop thật: Start/Stop, ẩn nội dung, đổi port, port bị chiếm, call/live/file — xem bảng trong `specs/002-server-console/verify.md`.
-- 7 việc **Đợt 1 phần 2** của client vẫn gác (block `WORKLOG.md` ngày 2026-11-04).
+
+---
+
+## 2026-11-18 — Đợt 1 (phần 2): Client UI Fixes & Thread Safety
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS):**
+- **Reset context onAcceptCall:** Khi chấp nhận cuộc gọi, `openDM(caller)` được gọi để cập nhật tên người gọi trên header, xóa tin nhắn cũ và tải đúng lịch sử DM của caller (hết lộ tin nhắn DM cũ và nhầm tên).
+- **Xử lý `case ERROR`:** `MainController` đã bắt `MessageType.ERROR` và hiển thị alert cảnh báo cho người dùng khi server từ chối thao tác (file vượt 10MB, lỗi server...). Đồng bộ giới hạn file client về 10MB.
+- **JavaFX Thread Safety:** Toàn bộ I/O đọc/ghi đĩa (`fos.write`, `Files.write`, `Files.readAllBytes`) trong `ChatFileMessageController`, `ChatAudioMessageController`, `ChatImageMessageController` đã chuyển sang thread nền bất đồng bộ; chỉ cập nhật UI trong `Platform.runLater`.
+- **Cảnh báo mất kết nối:** `MainController` đã nối `connection.setOnDisconnected()` để cảnh báo popup và đổi status sang "Disconnected" khi đứt mạng hoặc server đóng.
+- **Cô lập thư mục download theo user:** Thêm `ClientMain.getDownloadDir()` sinh thư mục `client_downloads/{username}/` và cập nhật cả 6 điểm sử dụng (tránh xung đột khi chạy nhiều client cùng máy).
+- **Dọn sạch lỗi:** Đã xử lý 0 khối `catch {}` rỗng và dọn toàn bộ 26 lệnh `printStackTrace()` trong client sang structured error logging. Xóa 2 file chết `client/network/UDPStream{Sender,Receiver}.java`.

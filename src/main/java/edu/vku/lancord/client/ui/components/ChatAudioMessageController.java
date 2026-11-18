@@ -1,6 +1,7 @@
 package edu.vku.lancord.client.ui.components;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.vku.lancord.client.ClientMain;
 import edu.vku.lancord.client.ui.LoginController;
 import edu.vku.lancord.common.model.FileMetadata;
 import edu.vku.lancord.common.protocol.JsonUtil;
@@ -38,7 +39,6 @@ public class ChatAudioMessageController {
     @FXML private Button downloadButton;
     @FXML private Label statusLabel;
 
-    private static final String DOWNLOADS_DIR = "client_downloads/";
     private static final String[] AVATAR_COLORS = {
         "#5865F2", "#57F287", "#FEE75C", "#EB459E", "#ED4245",
         "#23A559", "#3BA55C", "#FAA61A"
@@ -69,7 +69,7 @@ public class ChatAudioMessageController {
             return;
         }
 
-        Path path = Paths.get(DOWNLOADS_DIR, meta.getOriginalName());
+        Path path = ClientMain.getDownloadDir().resolve(meta.getOriginalName());
         if (Files.exists(path)) {
             statusLabel.setText("Downloaded");
             initMediaPlayer(path.toFile());
@@ -127,7 +127,7 @@ public class ChatAudioMessageController {
         if (localSenderPath != null && Files.exists(Paths.get(localSenderPath))) {
             targetFile = new File(localSenderPath);
         } else {
-            Path path = Paths.get(DOWNLOADS_DIR, fileMetadata.getOriginalName());
+            Path path = ClientMain.getDownloadDir().resolve(fileMetadata.getOriginalName());
             if (Files.exists(path)) {
                 targetFile = path.toFile();
             }
@@ -136,7 +136,7 @@ public class ChatAudioMessageController {
         if (targetFile == null) {
             // Need to download first
             downloadAndRun(() -> {
-                Path downloadedPath = Paths.get(DOWNLOADS_DIR, fileMetadata.getOriginalName());
+                Path downloadedPath = ClientMain.getDownloadDir().resolve(fileMetadata.getOriginalName());
                 initMediaPlayer(downloadedPath.toFile());
                 if (mediaPlayer != null) {
                     mediaPlayer.play();
@@ -170,7 +170,7 @@ public class ChatAudioMessageController {
             return;
         }
 
-        Path path = Paths.get(DOWNLOADS_DIR, fileMetadata.getOriginalName());
+        Path path = ClientMain.getDownloadDir().resolve(fileMetadata.getOriginalName());
         if (Files.exists(path)) {
             MediaViewer.openInSystem(path.toFile());
             return;
@@ -184,27 +184,28 @@ public class ChatAudioMessageController {
         statusLabel.setText("Downloading audio...");
 
         FileDownloadRegistry.register(fileMetadata.getId(), (byte[] data) -> {
-            Platform.runLater(() -> {
+            new Thread(() -> {
                 try {
-                    Path dir = Paths.get(DOWNLOADS_DIR);
-                    if (!Files.exists(dir)) {
-                        Files.createDirectories(dir);
-                    }
+                    Path dir = ClientMain.getDownloadDir();
                     Path filePath = dir.resolve(fileMetadata.getOriginalName());
                     try (FileOutputStream fos = new FileOutputStream(filePath.toFile())) {
                         fos.write(data);
                     }
-                    statusLabel.setText("Saved to " + DOWNLOADS_DIR);
-                    isDownloading = false;
+                    Platform.runLater(() -> {
+                        statusLabel.setText("Saved to " + dir.toString());
+                        isDownloading = false;
 
-                    if (onComplete != null) {
-                        onComplete.run();
-                    }
+                        if (onComplete != null) {
+                            onComplete.run();
+                        }
+                    });
                 } catch (Exception e) {
-                    statusLabel.setText("Save failed: " + e.getMessage());
-                    isDownloading = false;
+                    Platform.runLater(() -> {
+                        statusLabel.setText("Save failed: " + e.getMessage());
+                        isDownloading = false;
+                    });
                 }
-            });
+            }, "audio-saver-" + fileMetadata.getId()).start();
         });
 
         try {

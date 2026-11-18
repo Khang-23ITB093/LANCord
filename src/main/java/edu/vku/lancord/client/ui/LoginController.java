@@ -165,7 +165,7 @@ public class LoginController {
                     pendingMessages.add(msg);
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                System.err.println("Error handling login message: " + e.getMessage());
             }
         });
     }

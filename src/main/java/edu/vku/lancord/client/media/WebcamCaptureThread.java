@@ -55,14 +55,19 @@ public class WebcamCaptureThread extends Thread {
                     } catch (java.net.SocketException e) {
                         break; // Socket closed — call ended, exit cleanly
                     } catch (IOException e) {
-                        e.printStackTrace();
+                        System.err.println("Webcam send error: " + e.getMessage());
                     }
                     frameIndex++;
                 }
                 long elapsed = System.currentTimeMillis() - start;
                 long sleep = frameDurationMs - elapsed;
                 if (sleep > 0) {
-                    try { Thread.sleep(sleep); } catch (InterruptedException ignored) {}
+                    try {
+                        Thread.sleep(sleep);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
                 }
             }
         } finally {

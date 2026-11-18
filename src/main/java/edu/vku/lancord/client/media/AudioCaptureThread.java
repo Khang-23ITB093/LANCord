@@ -43,12 +43,12 @@ public class AudioCaptureThread extends Thread {
                     } catch (java.net.SocketException e) {
                         break; // Socket closed, exit gracefully
                     } catch (java.io.IOException e) {
-                        e.printStackTrace();
+                        System.err.println("Audio send error: " + e.getMessage());
                     }
                 }
             }
         } catch (LineUnavailableException e) {
-            e.printStackTrace();
+            System.err.println("Audio capture device unavailable: " + e.getMessage());
         } finally {
             if (line != null) { line.stop(); line.close(); }
         }

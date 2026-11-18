@@ -80,7 +80,7 @@ public class MediaViewer {
                 try {
                     Files.copy(localFile.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
                 } catch (Exception ex) {
-                    ex.printStackTrace();
+                    System.err.println("Could not save image copy: " + ex.getMessage());
                 }
             }
         });
@@ -229,7 +229,7 @@ public class MediaViewer {
                     Desktop.getDesktop().open(file);
                 }
             } catch (Exception ex) {
-                ex.printStackTrace();
+                System.err.println("Could not open file in system desktop: " + ex.getMessage());
             }
         }).start();
     }

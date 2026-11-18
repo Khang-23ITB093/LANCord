@@ -19,10 +19,10 @@ public class ClientMain extends Application {
         Application.setUserAgentStylesheet(new PrimerDark().getUserAgentStylesheet());
         primaryStage = stage;
 
-        // Ensure client downloads directory exists
-        java.nio.file.Path downloadDir = java.nio.file.Paths.get("client_downloads");
-        if (!java.nio.file.Files.exists(downloadDir)) {
-            java.nio.file.Files.createDirectories(downloadDir);
+        // Ensure client downloads base directory exists
+        java.nio.file.Path baseDir = java.nio.file.Paths.get("client_downloads");
+        if (!java.nio.file.Files.exists(baseDir)) {
+            java.nio.file.Files.createDirectories(baseDir);
         }
 
         // Cleanly close all threads when the window is closed
@@ -52,6 +52,25 @@ public class ClientMain extends Application {
         System.exit(0);
     }
 
+    public static java.nio.file.Path getDownloadDir() {
+        String username = "default";
+        if (LoginController.currentUser != null && LoginController.currentUser.getUsername() != null) {
+            String u = LoginController.currentUser.getUsername().trim();
+            if (!u.isEmpty()) {
+                username = u;
+            }
+        }
+        java.nio.file.Path path = java.nio.file.Paths.get("client_downloads", username);
+        if (!java.nio.file.Files.exists(path)) {
+            try {
+                java.nio.file.Files.createDirectories(path);
+            } catch (IOException e) {
+                System.err.println("Could not create download directory: " + e.getMessage());
+            }
+        }
+        return path;
+    }
+
     public static void switchScene(String fxml, String title) {
         try {
             FXMLLoader fxmlLoader = new FXMLLoader(ClientMain.class.getResource("/edu/vku/lancord/client/ui/" + fxml));
@@ -60,7 +79,7 @@ public class ClientMain extends Application {
             primaryStage.setTitle(title);
             primaryStage.setScene(scene);
         } catch (IOException e) {
-            e.printStackTrace();
+            System.err.println("Failed to load scene " + fxml + ": " + e.getMessage());
         }
     }
 

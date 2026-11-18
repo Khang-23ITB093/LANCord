@@ -41,12 +41,19 @@ public class ScreenCaptureThread extends Thread {
             } catch (java.net.SocketException e) {
                 break; // Socket closed, exit gracefully
             } catch (IOException e) {
-                e.printStackTrace();
+                System.err.println("Screen capture send error: " + e.getMessage());
             }
             frameIndex++;
             long elapsed = System.currentTimeMillis() - start;
             long sleep   = frameDurationMs - elapsed;
-            if (sleep > 0) try { Thread.sleep(sleep); } catch (InterruptedException ignored) {}
+            if (sleep > 0) {
+                try {
+                    Thread.sleep(sleep);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
         }
     }
 
