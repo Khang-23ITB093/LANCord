@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.EmptyState?>
+<?import edu.vku.lancord.client.ui.v2.components.SearchField?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="edu.vku.lancord.client.ui.v2.pages.groups.DiscoverGroupsController"
+      spacing="16" style="-fx-background-color: -zc-canvas;" VBox.vgrow="ALWAYS">
+    <padding>
+        <Insets top="24" right="32" bottom="24" left="32" />
+    </padding>
+
+    <!-- Header: Title + Create Group button -->
+    <HBox alignment="CENTER_LEFT" spacing="16">
+        <VBox spacing="4">
+            <Label text="Discover groups" styleClass="t-title" />
+            <Label text="Find and join communities in your LAN network" styleClass="t-caption" />
+        </VBox>
+        <Region HBox.hgrow="ALWAYS" />
+        <Button fx:id="createGroupBtn" text="+ Create group" styleClass="btn-primary" />
+    </HBox>
+
+    <!-- Search bar & Filter Chips -->
+    <HBox alignment="CENTER_LEFT" spacing="16">
+        <SearchField fx:id="searchField" promptText="Search groups by name or topic…" prefWidth="380" />
+        <Region HBox.hgrow="ALWAYS" />
+        <HBox spacing="8" alignment="CENTER_RIGHT">
+            <fx:define>
+                <ToggleGroup fx:id="policyGroup" />
+            </fx:define>
+            <ToggleButton fx:id="chipAll" text="All" toggleGroup="$policyGroup" selected="true" styleClass="filter-chip" />
+            <ToggleButton fx:id="chipOpen" text="Open" toggleGroup="$policyGroup" styleClass="filter-chip" />
+            <ToggleButton fx:id="chipApproval" text="Need approval" toggleGroup="$policyGroup" styleClass="filter-chip" />
+        </HBox>
+    </HBox>
+
+    <!-- Group Cards Grid / EmptyState -->
+    <ScrollPane fitToWidth="true" VBox.vgrow="ALWAYS" styleClass="edge-to-edge"
+                style="-fx-background-color: transparent; -fx-background: transparent;">
+        <VBox spacing="16">
+            <FlowPane fx:id="cardsGrid" hgap="16" vgap="16" prefWrapLength="800" />
+            <EmptyState fx:id="emptyState" visible="false" managed="false" />
+        </VBox>
+    </ScrollPane>
+</VBox>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Priority?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.EmptyState?>
+<?import edu.vku.lancord.client.ui.v2.components.IconButton?>
+<?import edu.vku.lancord.client.ui.v2.components.SearchField?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="edu.vku.lancord.client.ui.v2.pages.friends.SearchResultsController"
+      style="-fx-background-color: -zc-canvas;" prefWidth="928" prefHeight="800">
+
+    <!-- Top Global Search Bar (56px) -->
+    <HBox alignment="CENTER_LEFT" spacing="12" prefHeight="56" minHeight="56" maxHeight="56"
+          style="-fx-padding: 0 24px; -fx-border-color: transparent transparent -zc-divider transparent; -fx-border-width: 0 0 1px 0;">
+        <IconButton fx:id="backBtn" accessibleText="Back" />
+        <SearchField fx:id="globalSearchField" promptText="Search people and groups..." HBox.hgrow="ALWAYS" />
+    </HBox>
+
+    <!-- Scrollable Results Container -->
+    <ScrollPane fitToWidth="true" VBox.vgrow="ALWAYS"
+                style="-fx-background: -zc-canvas; -fx-background-color: -zc-canvas; -fx-padding: 0; -fx-border-width: 0;">
+        <VBox spacing="20" style="-fx-padding: 24px;">
+            <!-- PEOPLE Section -->
+            <VBox fx:id="peopleSection" spacing="8" maxWidth="680">
+                <Label text="PEOPLE" styleClass="t-label" style="-fx-text-fill: -zc-ink-3;" />
+                <VBox fx:id="peopleList" spacing="0"
+                      style="-fx-background-color: -zc-canvas; -fx-background-radius: 12px; -fx-border-color: -zc-divider; -fx-border-radius: 12px; -fx-border-width: 1px;" />
+            </VBox>
+
+            <!-- GROUPS Section -->
+            <VBox fx:id="groupsSection" spacing="8" maxWidth="680">
+                <Label text="GROUPS" styleClass="t-label" style="-fx-text-fill: -zc-ink-3;" />
+                <VBox fx:id="groupsList" spacing="0"
+                      style="-fx-background-color: -zc-canvas; -fx-background-radius: 12px; -fx-border-color: -zc-divider; -fx-border-radius: 12px; -fx-border-width: 1px;" />
+            </VBox>
+
+            <EmptyState fx:id="emptyState" managed="false" visible="false" />
+        </VBox>
+    </ScrollPane>
+</VBox>

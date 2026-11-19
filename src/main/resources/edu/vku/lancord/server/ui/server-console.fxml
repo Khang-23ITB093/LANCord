@@ -5,7 +5,10 @@
 <?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
 <?import javafx.scene.control.SplitPane?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextField?>
@@ -48,42 +51,83 @@
         </VBox>
     </top>
     <center>
-        <SplitPane dividerPositions="0.72" styleClass="log-split">
-            <VBox spacing="4.0">
-                <padding>
-                    <Insets bottom="6.0" left="8.0" right="4.0" top="6.0" />
-                </padding>
-                <Label styleClass="section-title" text="Hoạt động" />
-                <TableView fx:id="activityTable" VBox.vgrow="ALWAYS">
-                    <columnResizePolicy>
-                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN" />
-                    </columnResizePolicy>
-                    <columns>
-                        <TableColumn fx:id="timeColumn" prefWidth="80.0" text="Giờ" />
-                        <TableColumn fx:id="kindColumn" prefWidth="150.0" text="Hoạt động" />
-                        <TableColumn fx:id="actorColumn" prefWidth="150.0" text="Người" />
-                        <TableColumn fx:id="detailColumn" prefWidth="430.0" text="Chi tiết" />
-                    </columns>
-                </TableView>
-            </VBox>
-            <VBox spacing="4.0">
-                <padding>
-                    <Insets bottom="6.0" left="4.0" right="8.0" top="6.0" />
-                </padding>
-                <Label fx:id="onlineTitle" styleClass="section-title" text="Đang online" />
-                <TableView fx:id="onlineTable" VBox.vgrow="ALWAYS">
-                    <columnResizePolicy>
-                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN" />
-                    </columnResizePolicy>
-                    <columns>
-                        <TableColumn fx:id="onlineIdColumn" prefWidth="50.0" text="#" />
-                        <TableColumn fx:id="onlineUserColumn" prefWidth="130.0" text="Tên" />
-                        <TableColumn fx:id="onlineIpColumn" prefWidth="120.0" text="IP" />
-                        <TableColumn fx:id="onlineSinceColumn" prefWidth="110.0" text="Đã kết nối" />
-                    </columns>
-                </TableView>
-            </VBox>
-        </SplitPane>
+        <TabPane tabClosingPolicy="UNAVAILABLE">
+            <Tab text="Giám sát hệ thống">
+                <SplitPane dividerPositions="0.72" styleClass="log-split">
+                    <VBox spacing="4.0">
+                        <padding>
+                            <Insets bottom="6.0" left="8.0" right="4.0" top="6.0" />
+                        </padding>
+                        <Label styleClass="section-title" text="Hoạt động" />
+                        <TableView fx:id="activityTable" VBox.vgrow="ALWAYS">
+                            <columnResizePolicy>
+                                <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN" />
+                            </columnResizePolicy>
+                            <columns>
+                                <TableColumn fx:id="timeColumn" prefWidth="80.0" text="Giờ" />
+                                <TableColumn fx:id="kindColumn" prefWidth="150.0" text="Hoạt động" />
+                                <TableColumn fx:id="actorColumn" prefWidth="150.0" text="Người" />
+                                <TableColumn fx:id="detailColumn" prefWidth="430.0" text="Chi tiết" />
+                            </columns>
+                        </TableView>
+                    </VBox>
+                    <VBox spacing="4.0">
+                        <padding>
+                            <Insets bottom="6.0" left="4.0" right="8.0" top="6.0" />
+                        </padding>
+                        <Label fx:id="onlineTitle" styleClass="section-title" text="Đang online" />
+                        <TableView fx:id="onlineTable" VBox.vgrow="ALWAYS">
+                            <columnResizePolicy>
+                                <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN" />
+                            </columnResizePolicy>
+                            <columns>
+                                <TableColumn fx:id="onlineIdColumn" prefWidth="50.0" text="#" />
+                                <TableColumn fx:id="onlineUserColumn" prefWidth="130.0" text="Tên" />
+                                <TableColumn fx:id="onlineIpColumn" prefWidth="120.0" text="IP" />
+                                <TableColumn fx:id="onlineSinceColumn" prefWidth="110.0" text="Đã kết nối" />
+                            </columns>
+                        </TableView>
+                    </VBox>
+                </SplitPane>
+            </Tab>
+            <Tab text="Cấu hình SMTP Mail">
+                <VBox spacing="14.0">
+                    <padding>
+                        <Insets top="18.0" right="24.0" bottom="18.0" left="24.0" />
+                    </padding>
+                    <HBox alignment="CENTER_LEFT" spacing="10.0">
+                        <Label text="Trạng thái:" styleClass="section-title" />
+                        <Label fx:id="smtpStatusChip" text="● Dev-mode (In mã OTP ra Activity Log)" style="-fx-text-fill: #5865F2; -fx-font-weight: bold;" />
+                    </HBox>
+                    <Label text="Khi chưa cấu hình SMTP, hệ thống tự động chạy Dev-mode: mã OTP email sẽ xuất hiện trực tiếp trong bảng Hoạt động." wrapText="true" style="-fx-text-fill: #949BA4;" />
+                    <VBox spacing="8.0" maxWidth="520.0">
+                        <Label text="SMTP Host (Ví dụ: smtp.gmail.com)" style="-fx-text-fill: #DBDEE1;" />
+                        <TextField fx:id="smtpHostField" promptText="smtp.gmail.com" />
+                        <Label text="SMTP Port (Mặc định: 465 - SSL/TLS)" style="-fx-text-fill: #DBDEE1;" />
+                        <TextField fx:id="smtpPortField" promptText="465" />
+                        <Label text="Username / Email gửi" style="-fx-text-fill: #DBDEE1;" />
+                        <TextField fx:id="smtpUserField" promptText="name@gmail.com" />
+                        <Label text="App Password (Mật khẩu ứng dụng Gmail 16 ký tự)" style="-fx-text-fill: #DBDEE1;" />
+                        <PasswordField fx:id="smtpPassField" promptText="••••••••••••••••" />
+                        <Label text="From Address (Tuỳ chọn)" style="-fx-text-fill: #DBDEE1;" />
+                        <TextField fx:id="smtpFromField" promptText="LANCord Security &lt;name@gmail.com&gt;" />
+                        <HBox spacing="10.0" alignment="CENTER_LEFT" style="-fx-padding: 8 0 0 0;">
+                            <Button fx:id="saveSmtpBtn" text="Lưu cấu hình SMTP" onAction="#onSaveSmtp" styleClass="btn-start" />
+                            <Button fx:id="testConnBtn" text="Kiểm tra kết nối" onAction="#onTestConnection" />
+                        </HBox>
+                        <Label fx:id="smtpConnResultLabel" text="" wrapText="true" style="-fx-font-size: 11px;" />
+                    </VBox>
+                    <VBox spacing="8.0" maxWidth="520.0" style="-fx-border-color: #3F4147; -fx-border-width: 1 0 0 0; -fx-padding: 12 0 0 0;">
+                        <Label text="Kiểm tra gửi email thử nghiệm" styleClass="section-title" />
+                        <HBox spacing="10.0" alignment="CENTER_LEFT">
+                            <TextField fx:id="smtpTestEmailField" promptText="test@example.com" HBox.hgrow="ALWAYS" />
+                            <Button fx:id="testSmtpBtn" text="Gửi thử" onAction="#onTestSmtp" />
+                        </HBox>
+                        <Label fx:id="smtpTestResultLabel" text="" wrapText="true" style="-fx-font-size: 11px;" />
+                    </VBox>
+                </VBox>
+            </Tab>
+        </TabPane>
     </center>
     <bottom>
         <HBox alignment="CENTER_LEFT" spacing="16.0" styleClass="status-bar">

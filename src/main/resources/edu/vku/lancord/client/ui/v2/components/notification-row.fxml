@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Priority?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.shape.Circle?>
+
+<fx:root type="javafx.scene.layout.HBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         alignment="CENTER_LEFT" spacing="12" prefHeight="64" minHeight="64" maxHeight="64"
+         style="-fx-background-color: -zc-canvas; -fx-border-color: transparent transparent -zc-divider transparent; -fx-border-width: 0 0 1px 0; -fx-padding: 0 16px; -fx-cursor: hand;">
+
+    <!-- Unread Blue Dot -->
+    <Circle fx:id="unreadDot" radius="4" fill="#0068FF" />
+
+    <!-- Category Icon Container -->
+    <StackPane fx:id="iconContainer" prefWidth="36" prefHeight="36" minWidth="36" minHeight="36"
+               style="-fx-background-color: -zc-surface-1; -fx-background-radius: 18px;" />
+
+    <!-- Content: Title, Body, Time -->
+    <VBox alignment="CENTER_LEFT" spacing="2" HBox.hgrow="ALWAYS">
+        <HBox alignment="CENTER_LEFT" spacing="6">
+            <Label fx:id="titleLabel" text="Notification Title" style="-fx-font-weight: 600; -fx-font-size: 14px; -fx-text-fill: -zc-ink;" />
+            <Label fx:id="bodyLabel" text="Body detail" style="-fx-font-size: 13px; -fx-text-fill: -zc-ink-2;" />
+        </HBox>
+        <Label fx:id="timeLabel" text="2 minutes ago" style="-fx-font-size: 11px; -fx-text-fill: -zc-ink-3;" />
+    </VBox>
+</fx:root>

@@ -12,6 +12,9 @@ public class ChatMessage {
     
     // For UI display convenience
     private String senderName;
+    private String senderDisplayName;
+    private String senderAvatarPath;
+    private String kind = "TEXT";
 
     public ChatMessage() {}
 
@@ -21,6 +24,7 @@ public class ChatMessage {
         this.type = type;
         this.receiverId = receiverId;
         this.content = content;
+        this.kind = "TEXT";
     }
 
     public int getId() { return id; }
@@ -37,4 +41,10 @@ public class ChatMessage {
     public void setCreatedAt(Timestamp createdAt) { this.createdAt = createdAt; }
     public String getSenderName() { return senderName; }
     public void setSenderName(String senderName) { this.senderName = senderName; }
+    public String getSenderDisplayName() { return senderDisplayName != null ? senderDisplayName : senderName; }
+    public void setSenderDisplayName(String senderDisplayName) { this.senderDisplayName = senderDisplayName; }
+    public String getSenderAvatarPath() { return senderAvatarPath; }
+    public void setSenderAvatarPath(String senderAvatarPath) { this.senderAvatarPath = senderAvatarPath; }
+    public String getKind() { return kind; }
+    public void setKind(String kind) { this.kind = kind; }
 }

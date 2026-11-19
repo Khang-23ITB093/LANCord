@@ -31,7 +31,7 @@ public class ClientHandler implements Runnable {
     /** volatile: cửa sổ console đọc tên user từ FX thread trong khi thread mạng này ghi. */
     private volatile User user;
 
-    private static final String STORAGE_DIR = "server_storage/";
+    public static final String STORAGE_DIR = "server_storage/";
 
     /** Chặn 1 dòng JSON khổng lồ làm phình heap server (chunk upload 512 KiB ~ 700 KB base64). */
     private static final int MAX_LINE_CHARS = 12 * 1024 * 1024;
@@ -132,7 +132,9 @@ public class ClientHandler implements Runnable {
             JsonNode payload = msg.getPayload();
             // Chưa đăng nhập thì chỉ được LOGIN/REGISTER; mọi thao tác khác cần danh tính.
             boolean allowedBeforeLogin = msg.getType() == MessageType.LOGIN
-                    || msg.getType() == MessageType.REGISTER;
+                    || msg.getType() == MessageType.REGISTER
+                    || msg.getType() == MessageType.FORGOT_PASSWORD_REQ
+                    || msg.getType() == MessageType.FORGOT_PASSWORD_VERIFY;
             if (user == null && !allowedBeforeLogin) {
                 sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Chưa đăng nhập")));
                 return;
@@ -187,6 +189,87 @@ public class ClientHandler implements Runnable {
                 case GET_FILES_IN_CONTEXT:
                     handleGetFilesInContext(payload);
                     break;
+                case PROFILE_UPDATE:
+                    AccountHandler.handleProfileUpdate(this, payload);
+                    break;
+                case EMAIL_BIND_REQ:
+                    AccountHandler.handleEmailBindReq(this, payload);
+                    break;
+                case EMAIL_BIND_VERIFY:
+                    AccountHandler.handleEmailBindVerify(this, payload);
+                    break;
+                case PASSWORD_CHANGE_REQ:
+                    AccountHandler.handlePasswordChangeReq(this, payload);
+                    break;
+                case PASSWORD_CHANGE_VERIFY:
+                    AccountHandler.handlePasswordChangeVerify(this, payload);
+                    break;
+                case FORGOT_PASSWORD_REQ:
+                    AccountHandler.handleForgotPasswordReq(this, payload);
+                    break;
+                case FORGOT_PASSWORD_VERIFY:
+                    AccountHandler.handleForgotPasswordVerify(this, payload);
+                    break;
+                case AVATAR_SET:
+                    AccountHandler.handleAvatarSet(this, payload);
+                    break;
+                case USER_SEARCH_REQ:
+                    FriendHandler.handleUserSearch(this, payload);
+                    break;
+                case FRIEND_REQUEST_SEND:
+                    FriendHandler.handleFriendRequestSend(this, payload);
+                    break;
+                case FRIEND_RESPOND:
+                    FriendHandler.handleFriendRespond(this, payload);
+                    break;
+                case FRIEND_LIST_REQ:
+                    FriendHandler.handleFriendList(this, payload);
+                    break;
+                case GET_CONVERSATIONS:
+                    ConversationHandler.handleGetConversations(this, payload);
+                    break;
+                case MARK_READ:
+                    ConversationHandler.handleMarkRead(this, payload);
+                    break;
+                case GROUP_SEARCH_REQ:
+                    GroupHandler.handleGroupSearch(this, payload);
+                    break;
+                case GROUP_DETAIL_REQ:
+                    GroupHandler.handleGroupDetail(this, payload);
+                    break;
+                case GROUP_JOIN_REQ:
+                    GroupHandler.handleGroupJoin(this, payload);
+                    break;
+                case GROUP_JOIN_DECISION:
+                    GroupHandler.handleGroupJoinDecision(this, payload);
+                    break;
+                case GROUP_MEMBERS_REQ:
+                    GroupHandler.handleGroupMembers(this, payload);
+                    break;
+                case GROUP_KICK:
+                    GroupHandler.handleGroupKick(this, payload);
+                    break;
+                case GROUP_LEAVE:
+                    GroupHandler.handleGroupLeave(this, payload);
+                    break;
+                case GROUP_SETTINGS_UPDATE:
+                    GroupHandler.handleGroupSettingsUpdate(this, payload);
+                    break;
+                case GROUP_JOIN_REQUESTS_REQ:
+                    GroupHandler.handleJoinRequests(this, payload);
+                    break;
+                case CHANNEL_LIST_REQ:
+                    GroupHandler.handleChannelList(this, payload);
+                    break;
+                case CHANNEL_CREATE:
+                    GroupHandler.handleChannelCreate(this, payload);
+                    break;
+                case ROOM_JOIN:
+                    GroupHandler.handleRoomJoin(this, payload);
+                    break;
+                case ROOM_LEAVE:
+                    GroupHandler.handleRoomLeave(this, payload);
+                    break;
                 default:
                     ServerEventBus.publish(EventKind.UNKNOWN_MESSAGE, displayName(), "type=" + msg.getType());
             }
@@ -214,6 +297,7 @@ public class ClientHandler implements Runnable {
         if (ServerManager.registerUser(u, this)) {
             ServerEventBus.publish(EventKind.LOGIN_OK, u.getUsername(), "#" + u.getId() + " · " + remoteAddress);
             sendMessage(new Message(MessageType.LOGIN_RESP, JsonUtil.valueToTree(u)));
+            ConversationHandler.pushConversationsAndUnread(this);
         } else {
             ServerEventBus.publish(EventKind.LOGIN_FAIL, u.getUsername(), "server không nhận phiên mới");
             this.user = null;
@@ -245,8 +329,23 @@ public class ClientHandler implements Runnable {
     }
 
     private void handleCreateGroup(JsonNode payload) throws Exception {
-        String name = payload.get("name").asText();
+        String name = payload.path("name").asText("").trim();
+        if (name.isEmpty() || name.length() > 100) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Group name must be 1–100 characters")));
+            return;
+        }
         Group group = GroupRepo.createGroup(name, user.getId());
+        if (group == null) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Cannot create group")));
+            return;
+        }
+
+        // Payload mới (UI v2) có thêm mô tả + chính sách join + cờ public.
+        String description = payload.path("description").asText(null);
+        String joinPolicy = payload.path("joinPolicy").asText("OPEN");
+        boolean isPublic = payload.path("isPublic").asBoolean(true);
+        GroupRepo.updateGroupSettings(group.getId(), name, description, joinPolicy, isPublic, null);
+
         sendMessage(new Message(MessageType.CREATE_GROUP_RESP, JsonUtil.valueToTree(group)));
     }
 
@@ -274,8 +373,9 @@ public class ClientHandler implements Runnable {
         int receiverId = payload.get("receiverId").asInt();
         String content = payload.get("content").asText();
         String t = type == MessageType.SEND_DM ? "DM" : "GROUP";
+        String kind = payload.hasNonNull("kind") ? payload.get("kind").asText("TEXT") : "TEXT";
         
-        ChatMessage chatMsg = MessageRepo.saveMessage(user.getId(), t, receiverId, content);
+        ChatMessage chatMsg = MessageRepo.saveMessage(user.getId(), t, receiverId, content, kind);
         chatMsg.setSenderName(user.getUsername());
 
         String target = type == MessageType.SEND_DM ? "#" + receiverId : "nhóm #" + receiverId;
@@ -288,6 +388,7 @@ public class ClientHandler implements Runnable {
             ServerManager.sendToUser(receiverId, notifyMsg);
             // Send back to sender too
             sendMessage(notifyMsg);
+            ConversationHandler.onNewMessageSent(user.getId(), "DM", receiverId, chatMsg.getId());
         } else {
             if (receiverId == 1) { // General Channel
                 ServerManager.broadcast(notifyMsg);
@@ -513,8 +614,11 @@ public class ClientHandler implements Runnable {
     }
 
     private void handleGetChatHistory(JsonNode payload) throws Exception {
-        String type = payload.get("type").asText();
-        int contextId = payload.get("contextId").asInt();
+        String type = payload.path("type").asText("DM");
+        // v1 gửi contextId, v2 gửi receiverId — nhận cả hai để không phá client cũ.
+        int contextId = payload.hasNonNull("contextId")
+                ? payload.get("contextId").asInt()
+                : payload.path("receiverId").asInt();
         List<ChatMessage> history = MessageRepo.getChatHistory(type, user.getId(), contextId);
 
         ServerEventBus.publish(EventKind.HISTORY_LOAD, user.getUsername(),

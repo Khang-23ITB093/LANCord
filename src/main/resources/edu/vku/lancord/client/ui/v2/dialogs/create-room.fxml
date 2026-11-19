@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.IconButton?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="edu.vku.lancord.client.ui.v2.dialogs.CreateRoomDialogController"
+      spacing="0" style="-fx-background-color: -zc-canvas;" VBox.vgrow="ALWAYS">
+
+    <!-- Top Navigation Header -->
+    <HBox alignment="CENTER_LEFT" spacing="12" style="-fx-padding: 16 24; -fx-border-color: -zc-divider; -fx-border-width: 0 0 1 0;">
+        <IconButton fx:id="backBtn" />
+        <VBox spacing="2">
+            <Label text="Create a room" styleClass="t-title" />
+            <Label text="Add a voice and video space for your group" styleClass="t-caption" />
+        </VBox>
+    </HBox>
+
+    <VBox spacing="20" maxWidth="480">
+        <padding>
+            <Insets top="28" right="32" bottom="28" left="32" />
+        </padding>
+
+        <!-- Room Name -->
+        <VBox spacing="6">
+            <Label text="Room Name *" styleClass="t-label" />
+            <TextField fx:id="roomNameField" promptText="e.g. Study room" styleClass="text-field" prefHeight="40" />
+            <Label fx:id="nameError" text="Room name cannot be empty" style="-fx-text-fill: -zc-danger; -fx-font-size: 11px;" visible="false" managed="false" />
+        </VBox>
+
+        <!-- Options -->
+        <VBox spacing="12">
+            <CheckBox fx:id="privateCheck" text="Private room — only invited members can join" style="-fx-font-size: 13px;" />
+            <Label text="ⓘ Each room has its own high-speed UDP multicast channel."
+                   styleClass="room-hint-box" />
+        </VBox>
+
+        <!-- Footer Actions -->
+        <HBox spacing="12" alignment="CENTER_RIGHT" style="-fx-padding: 16 0 0 0;">
+            <Button fx:id="cancelBtn" text="Cancel" styleClass="btn-outline" />
+            <Button fx:id="createBtn" text="Create room" styleClass="btn-primary" />
+        </HBox>
+    </VBox>
+</VBox>

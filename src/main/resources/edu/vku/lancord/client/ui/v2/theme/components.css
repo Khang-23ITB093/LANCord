@@ -1,0 +1,487 @@
+/* components.css — Component-specific styles for LANCord v2 */
+
+/* --- Avatar --- */
+.avatar-view {
+    -fx-alignment: CENTER;
+}
+.avatar-initials {
+    -fx-text-fill: -zc-ink-on-blue;
+    -fx-font-weight: 600;
+}
+.status-dot {
+    -fx-stroke: -zc-canvas;
+    -fx-stroke-width: 2px;
+}
+.status-dot-online {
+    -fx-fill: -zc-success;
+}
+.status-dot-offline {
+    -fx-fill: -zc-ink-3;
+}
+.status-dot-busy {
+    -fx-fill: -zc-danger;
+}
+
+/* --- Badge --- */
+.badge-root {
+    -fx-alignment: CENTER;
+}
+.badge {
+    -fx-background-color: -zc-danger;
+    -fx-background-radius: 999px;
+    -fx-text-fill: -zc-ink-on-blue;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 1px 6px;
+    -fx-min-height: 18px;
+    -fx-alignment: CENTER;
+}
+.badge-dot {
+    -fx-background-color: -zc-danger;
+    -fx-background-radius: 50%;
+    -fx-min-width: 8px;
+    -fx-min-height: 8px;
+    -fx-max-width: 8px;
+    -fx-max-height: 8px;
+    -fx-padding: 0;
+}
+
+/* --- Chip --- */
+.chip {
+    -fx-background-radius: 999px;
+    -fx-padding: 2px 10px;
+    -fx-font-size: 11px;
+    -fx-font-weight: 600;
+    -fx-alignment: CENTER;
+}
+.chip-neutral {
+    -fx-background-color: -zc-surface-2;
+    -fx-text-fill: -zc-ink-2;
+}
+.chip-success {
+    -fx-background-color: derive(#18A957, 85%);
+    -fx-text-fill: -zc-success;
+}
+.chip-pending {
+    -fx-background-color: derive(#FF9500, 85%);
+    -fx-text-fill: -zc-warning;
+}
+.chip-owner {
+    -fx-background-color: -zc-blue-soft;
+    -fx-text-fill: -zc-blue;
+}
+.chip-admin {
+    -fx-background-color: derive(#7B5CFF, 85%);
+    -fx-text-fill: #7B5CFF;
+}
+
+/* --- SearchField --- */
+.search-field-root {
+    -fx-background-color: -zc-surface-1;
+    -fx-background-radius: 19px;
+    -fx-border-radius: 19px;
+    -fx-border-color: transparent;
+    -fx-border-width: 1.5px;
+    -fx-padding: 4px 10px;
+    -fx-alignment: CENTER_LEFT;
+}
+.search-field-root:focus-within {
+    -fx-background-color: -zc-canvas;
+    -fx-border-color: -zc-blue;
+}
+.search-input {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0 6px;
+    -fx-font-size: 13px;
+    -fx-text-fill: -zc-ink;
+}
+.search-clear-btn {
+    -fx-background-color: transparent;
+    -fx-padding: 2px;
+    -fx-cursor: hand;
+}
+
+/* --- EmptyState --- */
+.empty-state {
+    -fx-alignment: CENTER;
+    -fx-padding: 32px;
+    -fx-spacing: 12px;
+}
+.empty-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -zc-ink;
+}
+.empty-desc {
+    -fx-font-size: 13px;
+    -fx-text-fill: -zc-ink-2;
+    -fx-text-alignment: CENTER;
+}
+
+/* --- DaySeparator --- */
+.day-separator {
+    -fx-alignment: CENTER;
+    -fx-padding: 12px 0;
+}
+.day-pill {
+    -fx-background-color: rgba(0, 0, 0, 0.08);
+    -fx-background-radius: 999px;
+    -fx-padding: 4px 12px;
+    -fx-font-size: 11px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -zc-ink-2;
+}
+
+/* --- Toast & ToastLayer --- */
+.toast-root {
+    -fx-background-color: #1F2329;
+    -fx-background-radius: 12px;
+    -fx-padding: 12px 16px;
+    -fx-spacing: 12px;
+    -fx-alignment: CENTER_LEFT;
+    -fx-max-width: 360px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.20), 16, 0, 0, 4);
+}
+.toast-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: 600;
+    -fx-text-fill: #FFFFFF;
+}
+.toast-detail {
+    -fx-font-size: 12px;
+    -fx-text-fill: #C7CBD1;
+}
+
+/* --- ChatBubble --- */
+.bubble-in {
+    -fx-background-color: -zc-canvas;
+    -fx-background-radius: 16px 16px 16px 5px;
+    -fx-padding: 9px 13px;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.06), 3, 0, 0, 1);
+}
+.bubble-out {
+    -fx-background-color: -zc-blue-soft;
+    -fx-background-radius: 16px 16px 5px 16px;
+    -fx-padding: 9px 13px;
+}
+.bubble-text-in {
+    -fx-font-size: 15px;
+    -fx-text-fill: -zc-ink;
+}
+.bubble-text-out {
+    -fx-font-size: 15px;
+    -fx-text-fill: -zc-blue-ink;
+}
+.bubble-meta {
+    -fx-font-size: 11px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -zc-ink-3;
+}
+
+/* --- OtpInput --- */
+.otp-box {
+    -fx-background-color: -zc-surface-1;
+    -fx-background-radius: 12px;
+    -fx-border-radius: 12px;
+    -fx-border-color: transparent;
+    -fx-border-width: 1.5px;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -zc-ink;
+}
+.otp-box:focused {
+    -fx-background-color: -zc-canvas;
+    -fx-border-color: -zc-blue;
+}
+.otp-box-error {
+    -fx-border-color: -zc-danger;
+}
+.otp-box-success {
+    -fx-border-color: -zc-success;
+}
+
+/* --- ConversationRow --- */
+.conversation-row {
+    -fx-padding: 0 12px 0 0;
+    -fx-cursor: hand;
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent -zc-divider transparent;
+    -fx-border-width: 0 0 1px 0;
+}
+.conversation-row:hover {
+    -fx-background-color: -zc-surface-2;
+}
+.conversation-row-selected {
+    -fx-background-color: -zc-blue-soft;
+}
+
+/* --- Rail Buttons --- */
+.rail-btn {
+    -fx-background-color: transparent;
+    -fx-background-radius: 12px;
+    -fx-min-width: 44px;
+    -fx-min-height: 44px;
+    -fx-max-width: 44px;
+    -fx-max-height: 44px;
+    -fx-cursor: hand;
+    -fx-alignment: CENTER;
+}
+.rail-btn:hover {
+    -fx-background-color: -zc-surface-2;
+}
+.rail-btn:selected {
+    -fx-background-color: -zc-blue-soft;
+}
+.rail-btn-create {
+    -fx-background-color: -zc-surface-1;
+    -fx-background-radius: 12px;
+    -fx-min-width: 44px;
+    -fx-min-height: 44px;
+    -fx-max-width: 44px;
+    -fx-max-height: 44px;
+    -fx-cursor: hand;
+    -fx-alignment: CENTER;
+}
+.rail-btn-create:hover {
+    -fx-background-color: -zc-surface-2;
+}
+
+/* --- Quick Action Cards (Welcome) --- */
+.quick-action-card {
+    -fx-background-color: -zc-blue-soft;
+    -fx-background-radius: 12px;
+    -fx-border-color: #BFDBFE;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+    -fx-cursor: hand;
+}
+.quick-action-card:hover {
+    -fx-background-color: #CCE3FF;
+}
+
+/* --- Disconnected Banner --- */
+.disconnected-banner {
+    -fx-background-color: #FEF2F2;
+    -fx-border-color: transparent transparent #FCA5A5 transparent;
+    -fx-border-width: 0 0 1px 0;
+    -fx-padding: 8px 16px;
+}
+
+/* --- Message / Notification Banner --- */
+.message-banner {
+    -fx-background-color: #EFF6FF;
+    -fx-border-color: transparent transparent #BFDBFE transparent;
+    -fx-border-width: 0 0 1px 0;
+    -fx-padding: 8px 16px;
+}
+
+.message-banner-label {
+    -fx-text-fill: #0068FF;
+    -fx-font-weight: 600;
+    -fx-font-size: 13px;
+}
+
+/* --- Recent Card Container --- */
+.recent-card-container {
+    -fx-background-color: -zc-canvas;
+    -fx-background-radius: 12px;
+    -fx-border-color: -zc-divider;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+}
+
+/* --- Sidebar Menu Item --- */
+.sidebar-menu-item {
+    -fx-padding: 10px 16px;
+    -fx-background-color: transparent;
+    -fx-cursor: hand;
+}
+.sidebar-menu-item:hover {
+    -fx-background-color: -zc-surface-2;
+}
+
+/* --- GroupCard --- */
+.group-card {
+    -fx-background-color: -zc-canvas;
+    -fx-background-radius: 12px;
+    -fx-border-color: -zc-divider;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+}
+.group-card:hover {
+    -fx-border-color: -zc-brand;
+}
+.group-card-title {
+    -fx-font-weight: 700;
+    -fx-font-size: 15px;
+    -fx-text-fill: -zc-ink;
+}
+.group-card-desc {
+    -fx-font-size: 13px;
+    -fx-text-fill: -zc-ink-3;
+}
+.group-card-stats {
+    -fx-font-size: 12px;
+    -fx-text-fill: -zc-ink-4;
+}
+
+/* --- ChannelRow & RoomRow --- */
+.channel-row, .room-row {
+    -fx-background-radius: 6px;
+    -fx-cursor: hand;
+    -fx-padding: 0 12px;
+}
+.channel-row:hover, .room-row:hover {
+    -fx-background-color: -zc-surface-2;
+}
+.channel-active {
+    -fx-background-color: -zc-blue-soft;
+}
+.channel-active .channel-name {
+    -fx-text-fill: -zc-brand;
+    -fx-font-weight: 600;
+}
+.channel-name {
+    -fx-font-size: 13px;
+    -fx-text-fill: -zc-ink-2;
+    -fx-font-weight: 500;
+}
+.channel-accent-bar {
+    -fx-background-color: #0068FF;
+    -fx-background-radius: 2px;
+}
+
+/* --- Chat Bubbles --- */
+.bubble {
+    -fx-padding: 9px 13px;
+    -fx-max-width: 680px;
+}
+.bubble-in {
+    -fx-background-color: -zc-canvas;
+    -fx-background-radius: 16px 16px 16px 4px;
+    -fx-border-color: -zc-divider;
+    -fx-border-radius: 16px 16px 16px 4px;
+    -fx-border-width: 1px;
+}
+.bubble-out {
+    -fx-background-color: -zc-blue-soft;
+    -fx-background-radius: 16px 16px 4px 16px;
+    -fx-border-color: transparent;
+}
+.bubble-sticker {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+.bubble-text-in {
+    -fx-text-fill: -zc-ink;
+    -fx-font-size: 14px;
+}
+.bubble-text-out {
+    -fx-text-fill: -zc-blue-ink;
+    -fx-font-size: 14px;
+}
+.bubble-meta {
+    -fx-font-size: 11px;
+    -fx-text-fill: -zc-ink-2;
+}
+.sidebar-menu-item:hover {
+    -fx-background-color: -zc-surface-2;
+}
+
+/* --- GroupCard --- */
+.group-card {
+    -fx-background-color: -zc-canvas;
+    -fx-background-radius: 12px;
+    -fx-border-color: -zc-divider;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+}
+.group-card:hover {
+    -fx-border-color: -zc-brand;
+}
+.group-card-title {
+    -fx-font-weight: 700;
+    -fx-font-size: 15px;
+    -fx-text-fill: -zc-ink;
+}
+.group-card-desc {
+    -fx-font-size: 13px;
+    -fx-text-fill: -zc-ink-3;
+}
+.group-card-stats {
+    -fx-font-size: 12px;
+    -fx-text-fill: -zc-ink-4;
+}
+
+/* --- ChannelRow & RoomRow --- */
+.channel-row, .room-row {
+    -fx-background-radius: 6px;
+    -fx-cursor: hand;
+    -fx-padding: 0 12px;
+}
+.channel-row:hover, .room-row:hover {
+    -fx-background-color: -zc-surface-2;
+}
+.channel-active {
+    -fx-background-color: -zc-blue-soft;
+}
+.channel-active .channel-name {
+    -fx-text-fill: -zc-brand;
+    -fx-font-weight: 600;
+}
+.channel-name {
+    -fx-font-size: 13px;
+    -fx-text-fill: -zc-ink-2;
+    -fx-font-weight: 500;
+}
+.channel-accent-bar {
+    -fx-background-color: #0068FF;
+    -fx-background-radius: 2px;
+}
+
+/* --- MemberRow --- */
+.member-row {
+    -fx-background-color: transparent;
+    -fx-border-color: -zc-divider;
+    -fx-border-width: 0 0 1px 0;
+}
+.member-row:hover {
+    -fx-background-color: -zc-surface-1;
+}
+.member-name {
+    -fx-font-weight: 600;
+    -fx-font-size: 14px;
+    -fx-text-fill: -zc-ink;
+}
+.member-handle {
+    -fx-font-size: 12px;
+    -fx-text-fill: -zc-ink-4;
+}
+
+.room-hint-box {
+    -fx-text-fill: #0068FF;
+    -fx-font-size: 12px;
+    -fx-background-color: #EFF6FF;
+    -fx-padding: 8px 12px;
+    -fx-background-radius: 6px;
+}
+
+/* --- Overlays & Call --- */
+.call-status-ringing {
+    -fx-text-fill: #0068FF;
+    -fx-font-size: 13px;
+    -fx-font-weight: 600;
+}
+
+.otp-expire-label {
+    -fx-text-fill: #0068FF;
+}
+
+.btn-call-accept {
+    -fx-background-color: #18A957;
+    -fx-text-fill: white;
+}
+
+

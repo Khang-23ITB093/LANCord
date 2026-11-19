@@ -1,0 +1,840 @@
+package edu.vku.lancord.client.ui.v2.net;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.vku.lancord.client.network.TCPConnection;
+import edu.vku.lancord.client.ui.v2.api.*;
+import edu.vku.lancord.client.ui.v2.app.FileStore;
+import edu.vku.lancord.client.ui.v2.state.AppState;
+import edu.vku.lancord.common.model.*;
+import edu.vku.lancord.common.protocol.JsonUtil;
+import edu.vku.lancord.common.protocol.Message;
+import edu.vku.lancord.common.protocol.MessageType;
+import javafx.application.Platform;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+
+/**
+ * Real production implementation of SessionApi, ProfileApi, DirectoryApi, ChatApi, and MediaApi.
+ * Connects UI v2 to the network via TCPConnection. All callbacks run on the FX Thread.
+ */
+public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, ChatApi, MediaApi, GroupAdminApi, FileApi {
+
+    private static final int FILE_CHUNK_SIZE = 512 * 1024;
+    private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
+
+    private static class UploadJob {
+        File file;
+        Consumer<FileMetadata> done;
+        Consumer<String> error;
+
+        UploadJob(File file, Consumer<FileMetadata> done, Consumer<String> error) {
+            this.file = file;
+            this.done = done;
+            this.error = error;
+        }
+    }
+
+    private static class DownloadJob {
+        FileMetadata meta;
+        Consumer<Path> done;
+        Consumer<String> error;
+
+        DownloadJob(FileMetadata meta, Consumer<Path> done, Consumer<String> error) {
+            this.meta = meta;
+            this.done = done;
+            this.error = error;
+        }
+    }
+
+    private static NetworkBackend instance;
+
+    private TCPConnection connection;
+    private User currentUser;
+
+    // Callbacks for pending async requests
+    private Consumer<Boolean> pendingLoginSuccess;
+    private Consumer<String> pendingLoginError;
+
+    private Consumer<ProfileView> pendingProfileSuccess;
+    private Consumer<String> pendingProfileError;
+
+    private Consumer<String> pendingOtpSent;
+    private Consumer<String> pendingOtpError;
+
+    private Consumer<List<User>> pendingUserSearch;
+    private Consumer<List<FriendItem>> pendingFriendsList;
+    private Consumer<List<FriendRequestItem>> pendingFriendRequestsList;
+
+    private Consumer<List<GroupSummary>> pendingGroupSearch;
+    private Consumer<GroupDetail> pendingGroupDetail;
+    private Consumer<List<MemberItem>> pendingGroupMembers;
+    private Consumer<String> pendingGroupJoin;
+    private Consumer<RoomState> pendingRoomState;
+
+    private Consumer<List<ConversationItem>> pendingConversations;
+    private Consumer<List<ChatMessage>> pendingChatHistory;
+    private Consumer<ChatMessage> pendingSentMessage;
+
+    private Consumer<List<JoinRequestItem>> pendingJoinRequests;
+    private Consumer<ChannelItem> pendingChannelCreated;
+    private Consumer<GroupDetail> pendingCreateGroup;
+
+    private UploadJob pendingUploadInit;
+    private final Map<Integer, UploadJob> uploadsAwaitingComplete = new ConcurrentHashMap<>();
+    private final Map<Integer, DownloadJob> pendingDownloads = new ConcurrentHashMap<>();
+    private Consumer<List<FileMetadata>> pendingFileList;
+    private final List<Consumer<FileMetadata>> fileReceivedListeners = new CopyOnWriteArrayList<>();
+    private Consumer<ProfileView> pendingAvatarDone;
+    private Consumer<String> pendingAvatarError;
+
+    // Active event subscriptions
+    private final List<Consumer<ChatMessage>> messageListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<ReadReceipt>> readReceiptListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<ConversationItem>> unreadListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<FriendRequestItem>> friendRequestListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<Set<Integer>>> onlineUsersListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<RoomState>> roomStateListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<User>> incomingCallListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<StreamInfo>> streamStartedListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<StreamInfo>> streamStoppedListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<CallInvite>> callInviteListeners = new CopyOnWriteArrayList<>();
+
+    public static synchronized NetworkBackend getInstance() {
+        if (instance == null) {
+            instance = new NetworkBackend();
+        }
+        return instance;
+    }
+
+    /**
+     * Gắn kết nối TCP thật và móc sự kiện mất kết nối lên AppState.
+     * Gọi từ {@code ConnectionManager} sau khi socket mở thành công.
+     */
+    public void bind(TCPConnection conn) {
+        this.connection = conn;
+        if (conn != null) {
+            conn.setOnMessageReceived(this::handleMessage);
+        }
+    }
+
+    /** Callback khi socket đứt — ConnectionManager dùng để bật banner + toast. */
+    public void setOnDisconnected(Consumer<String> callback) {
+        this.disconnectedCallback = callback;
+        if (connection != null) {
+            connection.setOnDisconnected(reason -> {
+                if (disconnectedCallback != null) {
+                    Platform.runLater(() -> disconnectedCallback.accept(reason));
+                }
+            });
+        }
+    }
+
+    private Consumer<String> disconnectedCallback;
+
+    public boolean isConnected() {
+        return connection != null && connection.isConnected();
+    }
+
+    public void init(TCPConnection conn) {
+        bind(conn);
+    }
+
+    public void setConnection(TCPConnection conn) {
+        init(conn);
+    }
+
+    public TCPConnection getConnection() {
+        return connection;
+    }
+
+    // ─── SessionApi ─────────────────────────────────────────────────────────────
+
+    @Override
+    public void signIn(String username, String password, Consumer<Boolean> onSuccess, Consumer<String> onError) {
+        this.pendingLoginSuccess = onSuccess;
+        this.pendingLoginError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("username", username);
+        node.put("password", password);
+        send(new Message(MessageType.LOGIN, node));
+    }
+
+    @Override
+    public void signUp(String username, String displayName, String password, Consumer<Boolean> onSuccess, Consumer<String> onError) {
+        this.pendingLoginSuccess = onSuccess;
+        this.pendingLoginError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("username", username);
+        node.put("displayName", displayName);
+        node.put("password", password);
+        send(new Message(MessageType.REGISTER, node));
+    }
+
+    @Override
+    public void requestPasswordReset(String username, Consumer<String> onMaskedEmailSent, Consumer<String> onError) {
+        this.pendingOtpSent = onMaskedEmailSent;
+        this.pendingOtpError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("username", username);
+        send(new Message(MessageType.FORGOT_PASSWORD_REQ, node));
+    }
+
+    @Override
+    public void verifyPasswordReset(String username, String code, String newPassword, Consumer<Boolean> onSuccess, Consumer<String> onError) {
+        this.pendingLoginSuccess = onSuccess;
+        this.pendingLoginError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("username", username);
+        node.put("code", code);
+        node.put("newPassword", newPassword);
+        send(new Message(MessageType.FORGOT_PASSWORD_VERIFY, node));
+    }
+
+    @Override
+    public void signOut(Runnable onComplete) {
+        if (connection != null) {
+            connection.close();
+            connection = null;
+        }
+        currentUser = null;
+        AppState.getInstance().setCurrentUser(null);
+        if (onComplete != null) {
+            Platform.runLater(onComplete);
+        }
+    }
+
+    @Override
+    public User getCurrentUser() {
+        return currentUser;
+    }
+
+    // ─── ProfileApi ─────────────────────────────────────────────────────────────
+
+    @Override
+    public void loadProfile(Consumer<ProfileView> done) {
+        if (currentUser instanceof ProfileView pv) {
+            if (done != null) Platform.runLater(() -> done.accept(pv));
+        } else if (currentUser != null) {
+            ProfileView pv = new ProfileView(
+                    currentUser.getId(), currentUser.getUsername(), currentUser.getDisplayName(),
+                    currentUser.getAvatarPath(), currentUser.getUsername() + "@vku.udn.vn", true
+            );
+            if (done != null) Platform.runLater(() -> done.accept(pv));
+        }
+    }
+
+    @Override
+    public void updateProfile(String displayName, String avatarPath, Consumer<ProfileView> done, Consumer<String> onError) {
+        this.pendingProfileSuccess = done;
+        this.pendingProfileError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("displayName", displayName);
+        if (avatarPath != null) {
+            node.put("avatarPath", avatarPath);
+        }
+        send(new Message(MessageType.PROFILE_UPDATE, node));
+    }
+
+    @Override
+    public void requestEmailBind(String email, Consumer<String> onMaskedEmailSent, Consumer<String> onError) {
+        this.pendingOtpSent = onMaskedEmailSent;
+        this.pendingOtpError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("email", email);
+        send(new Message(MessageType.EMAIL_BIND_REQ, node));
+    }
+
+    @Override
+    public void verifyEmailBind(String code, Consumer<ProfileView> done, Consumer<String> onError) {
+        this.pendingProfileSuccess = done;
+        this.pendingProfileError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("code", code);
+        send(new Message(MessageType.EMAIL_BIND_VERIFY, node));
+    }
+
+    @Override
+    public void changePassword(String currentPassword, String code, String newPassword, Consumer<Boolean> done, Consumer<String> onError) {
+        if (code == null || code.trim().isEmpty()) {
+            this.pendingOtpError = onError;
+            ObjectNode node = JsonUtil.createObjectNode();
+            node.put("currentPassword", currentPassword);
+            send(new Message(MessageType.PASSWORD_CHANGE_REQ, node));
+        } else {
+            this.pendingProfileSuccess = profile -> {
+                if (done != null) {
+                    done.accept(true);
+                }
+            };
+            this.pendingProfileError = onError;
+            ObjectNode node = JsonUtil.createObjectNode();
+            node.put("code", code);
+            node.put("newPassword", newPassword);
+            send(new Message(MessageType.PASSWORD_CHANGE_VERIFY, node));
+        }
+    }
+
+    // ─── DirectoryApi ───────────────────────────────────────────────────────────
+
+    @Override
+    public void searchUsers(String query, Consumer<List<User>> done) {
+        this.pendingUserSearch = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("query", query);
+        send(new Message(MessageType.USER_SEARCH_REQ, node));
+    }
+
+    @Override
+    public void listFriends(Consumer<List<FriendItem>> done) {
+        this.pendingFriendsList = done;
+        send(new Message(MessageType.FRIEND_LIST_REQ, JsonUtil.createObjectNode()));
+    }
+
+    @Override
+    public void listFriendRequests(Consumer<List<FriendRequestItem>> done) {
+        this.pendingFriendRequestsList = done;
+        send(new Message(MessageType.FRIEND_LIST_REQ, JsonUtil.createObjectNode()));
+    }
+
+    @Override
+    public void sendFriendRequest(int userId, Consumer<Boolean> done, Consumer<String> onError) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("userId", userId);
+        send(new Message(MessageType.FRIEND_REQUEST_SEND, node));
+        if (done != null) Platform.runLater(() -> done.accept(true));
+    }
+
+    @Override
+    public void respondFriendRequest(int requestId, boolean accept, Consumer<Boolean> done) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("requestId", requestId);
+        node.put("accept", accept);
+        send(new Message(MessageType.FRIEND_RESPOND, node));
+        if (done != null) Platform.runLater(() -> done.accept(true));
+    }
+
+    @Override
+    public void searchGroups(String query, boolean onlyPublic, Consumer<List<GroupSummary>> done) {
+        this.pendingGroupSearch = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("query", query);
+        node.put("onlyPublic", onlyPublic);
+        send(new Message(MessageType.GROUP_SEARCH_REQ, node));
+    }
+
+    @Override
+    public void loadGroupDetail(int groupId, Consumer<GroupDetail> done) {
+        this.pendingGroupDetail = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        send(new Message(MessageType.GROUP_DETAIL_REQ, node));
+    }
+
+    @Override
+    public void loadGroupMembers(int groupId, Consumer<List<MemberItem>> done) {
+        this.pendingGroupMembers = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        send(new Message(MessageType.GROUP_MEMBERS_REQ, node));
+    }
+
+    @Override
+    public void joinGroup(int groupId, Consumer<String> doneMembership) {
+        this.pendingGroupJoin = doneMembership;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        send(new Message(MessageType.GROUP_JOIN_REQ, node));
+    }
+
+    @Override
+    public void leaveGroup(int groupId, Consumer<Boolean> done) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        send(new Message(MessageType.GROUP_LEAVE, node));
+        if (done != null) Platform.runLater(() -> done.accept(true));
+    }
+
+    @Override
+    public EventSubscription onOnlineUsersUpdate(Consumer<Set<Integer>> listener) {
+        onlineUsersListeners.add(listener);
+        return () -> onlineUsersListeners.remove(listener);
+    }
+
+    @Override
+    public EventSubscription onFriendRequest(Consumer<FriendRequestItem> listener) {
+        friendRequestListeners.add(listener);
+        return () -> friendRequestListeners.remove(listener);
+    }
+
+    // ─── ChatApi ────────────────────────────────────────────────────────────────
+
+    @Override
+    public void loadConversations(Consumer<List<ConversationItem>> done) {
+        this.pendingConversations = done;
+        send(new Message(MessageType.GET_CONVERSATIONS, JsonUtil.createObjectNode()));
+    }
+
+    @Override
+    public void loadHistory(String contextType, int contextId, int limit, Consumer<List<ChatMessage>> done) {
+        this.pendingChatHistory = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("type", contextType);
+        node.put("receiverId", contextId);
+        node.put("limit", limit);
+        send(new Message(MessageType.GET_CHAT_HISTORY, node));
+    }
+
+    @Override
+    public void sendText(String contextType, int contextId, String content, Consumer<ChatMessage> done) {
+        this.pendingSentMessage = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("receiverId", contextId);
+        node.put("content", content);
+        MessageType type = "DM".equalsIgnoreCase(contextType) ? MessageType.SEND_DM : MessageType.SEND_GROUP_MSG;
+        send(new Message(type, node));
+    }
+
+    @Override
+    public void sendSticker(String contextType, int contextId, String stickerId, Consumer<ChatMessage> done) {
+        this.pendingSentMessage = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("receiverId", contextId);
+        node.put("content", stickerId);
+        node.put("kind", "STICKER");
+        MessageType type = "DM".equalsIgnoreCase(contextType) ? MessageType.SEND_DM : MessageType.SEND_GROUP_MSG;
+        send(new Message(type, node));
+    }
+
+    @Override
+    public void markRead(String contextType, int contextId, int lastMessageId) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("contextType", contextType);
+        node.put("contextId", contextId);
+        node.put("lastMessageId", lastMessageId);
+        send(new Message(MessageType.MARK_READ, node));
+    }
+
+    @Override
+    public EventSubscription onMessage(Consumer<ChatMessage> listener) {
+        messageListeners.add(listener);
+        return () -> messageListeners.remove(listener);
+    }
+
+    @Override
+    public EventSubscription onReadReceipt(Consumer<ReadReceipt> listener) {
+        readReceiptListeners.add(listener);
+        return () -> readReceiptListeners.remove(listener);
+    }
+
+    @Override
+    public EventSubscription onUnreadUpdate(Consumer<ConversationItem> listener) {
+        unreadListeners.add(listener);
+        return () -> unreadListeners.remove(listener);
+    }
+
+    // ─── GroupAdminApi ──────────────────────────────────────────────────────────
+
+    @Override
+    public void listJoinRequests(int groupId, Consumer<List<JoinRequestItem>> done) {
+        this.pendingJoinRequests = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        send(new Message(MessageType.GROUP_JOIN_REQUESTS_REQ, node));
+    }
+
+    @Override
+    public void decideJoinRequest(int groupId, int userId, boolean approve, Consumer<Boolean> done) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        node.put("userId", userId);
+        node.put("approve", approve);
+        node.put("accept", approve);
+        send(new Message(MessageType.GROUP_JOIN_DECISION, node));
+        if (done != null) Platform.runLater(() -> done.accept(true));
+    }
+
+    @Override
+    public void kickMember(int groupId, int userId, Consumer<Boolean> done) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        node.put("userId", userId);
+        send(new Message(MessageType.GROUP_KICK, node));
+        if (done != null) Platform.runLater(() -> done.accept(true));
+    }
+
+    @Override
+    public void updateGroupSettings(int groupId, String name, String description,
+                                    String joinPolicy, boolean isPublic,
+                                    Consumer<GroupDetail> done) {
+        this.pendingGroupDetail = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        if (name != null) node.put("name", name);
+        if (description != null) node.put("description", description);
+        if (joinPolicy != null) node.put("joinPolicy", joinPolicy);
+        node.put("isPublic", isPublic);
+        send(new Message(MessageType.GROUP_SETTINGS_UPDATE, node));
+    }
+
+    @Override
+    public void createChannel(int groupId, String name, String kind, boolean isPrivate, String topic,
+                              Consumer<ChannelItem> done) {
+        this.pendingChannelCreated = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        node.put("name", name);
+        node.put("kind", kind == null ? "TEXT" : kind);
+        node.put("isPrivate", isPrivate);
+        if (topic != null) node.put("topic", topic);
+        send(new Message(MessageType.CHANNEL_CREATE, node));
+    }
+
+    @Override
+    public void createGroup(String name, String description, String joinPolicy, boolean isPublic,
+                            Consumer<GroupDetail> done) {
+        this.pendingCreateGroup = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("name", name);
+        if (description != null) node.put("description", description);
+        node.put("joinPolicy", joinPolicy == null ? "OPEN" : joinPolicy);
+        node.put("isPublic", isPublic);
+        send(new Message(MessageType.CREATE_GROUP, node));
+    }
+
+    @Override
+    public void inviteToGroup(int groupId, int userId, Consumer<Boolean> done) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        node.put("userId", userId);
+        send(new Message(MessageType.GROUP_INVITE, node));
+        if (done != null) Platform.runLater(() -> done.accept(true));
+    }
+
+    // ─── MediaApi ───────────────────────────────────────────────────────────────
+
+    @Override
+    public void joinRoom(int channelId, Consumer<RoomState> done) {
+        this.pendingRoomState = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("channelId", channelId);
+        node.put("groupId", 0);
+        send(new Message(MessageType.ROOM_JOIN, node));
+    }
+
+    @Override
+    public void leaveRoom(int channelId, Runnable done) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("channelId", channelId);
+        send(new Message(MessageType.ROOM_LEAVE, node));
+        if (done != null) Platform.runLater(done);
+    }
+
+    @Override
+    public void startStream(int channelId, String type, Consumer<Boolean> done) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("channelId", channelId);
+        node.put("type", type);
+        send(new Message(MessageType.STREAM_START, node));
+        if (done != null) Platform.runLater(() -> done.accept(true));
+    }
+
+    @Override
+    public void stopStream(int channelId, Runnable done) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("channelId", channelId);
+        send(new Message(MessageType.STREAM_STOP, node));
+        if (done != null) Platform.runLater(done);
+    }
+
+    @Override
+    public EventSubscription onRoomState(Consumer<RoomState> listener) {
+        roomStateListeners.add(listener);
+        return () -> roomStateListeners.remove(listener);
+    }
+
+    @Override
+    public EventSubscription onIncomingCall(Consumer<User> listener) {
+        incomingCallListeners.add(listener);
+        return () -> incomingCallListeners.remove(listener);
+    }
+
+    // ─── Gọi điện / stream multicast (UI v2) ───────────────────────────────────
+
+    public void callRequest(int receiverId, boolean withVideo) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("receiverId", receiverId);
+        node.put("withVideo", withVideo);
+        send(new Message(MessageType.CALL_REQUEST, node));
+    }
+
+    public void callAccept(int callerId, boolean withVideo) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("callerId", callerId);
+        node.put("withVideo", withVideo);
+        send(new Message(MessageType.CALL_ACCEPT, node));
+    }
+
+    public void callReject(int callerId) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("callerId", callerId);
+        send(new Message(MessageType.CALL_REJECT, node));
+    }
+
+    /** Xin server cấp IP multicast để share màn hình trong group/room. */
+    public void startGroupStream(int channelId, int groupId) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("channelId", channelId);
+        node.put("groupId", groupId);
+        node.put("contextType", "GROUP");
+        send(new Message(MessageType.STREAM_START, node));
+    }
+
+    public void stopStreamFull(int channelId, int groupId, int senderId, String contextType) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("channelId", channelId);
+        node.put("groupId", groupId);
+        node.put("senderId", senderId);
+        node.put("contextType", contextType == null ? "GROUP" : contextType);
+        send(new Message(MessageType.STREAM_STOP, node));
+    }
+
+    public EventSubscription onStreamStarted(Consumer<StreamInfo> listener) {
+        streamStartedListeners.add(listener);
+        return () -> streamStartedListeners.remove(listener);
+    }
+
+    public EventSubscription onStreamStopped(Consumer<StreamInfo> listener) {
+        streamStoppedListeners.add(listener);
+        return () -> streamStoppedListeners.remove(listener);
+    }
+
+    public EventSubscription onCallInvite(Consumer<CallInvite> listener) {
+        callInviteListeners.add(listener);
+        return () -> callInviteListeners.remove(listener);
+    }
+
+    void handleStreamStarted(StreamInfo info) {
+        for (Consumer<StreamInfo> listener : streamStartedListeners) {
+            listener.accept(info);
+        }
+    }
+
+    void handleStreamStopped(StreamInfo info) {
+        for (Consumer<StreamInfo> listener : streamStoppedListeners) {
+            listener.accept(info);
+        }
+    }
+
+    void handleCallInvite(CallInvite invite) {
+        for (Consumer<CallInvite> listener : callInviteListeners) {
+            listener.accept(invite);
+        }
+    }
+
+    // ─── FileApi ────────────────────────────────────────────────────────────────
+
+    @Override
+    public void upload(File file, String contextType, int contextId,
+                       Consumer<FileMetadata> done, Consumer<String> onError) {
+        if (file == null || !file.exists() || !file.isFile()) {
+            if (onError != null) {
+                Platform.runLater(() -> onError.accept("File not found"));
+            }
+            return;
+        }
+        if (file.length() > MAX_FILE_BYTES) {
+            if (onError != null) {
+                Platform.runLater(() -> onError.accept("File must be 10 MB or smaller"));
+            }
+            return;
+        }
+        pendingUploadInit = new UploadJob(file, done, onError);
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("filename", file.getName());
+        node.put("size", file.length());
+        node.put("contextType", contextType == null ? "DM" : contextType);
+        node.put("contextId", contextId);
+        send(new Message(MessageType.UPLOAD_FILE_INIT, node));
+    }
+
+    void handleUploadAccepted(FileMetadata meta) {
+        UploadJob job = pendingUploadInit;
+        pendingUploadInit = null;
+        if (job == null || meta == null) {
+            return;
+        }
+        uploadsAwaitingComplete.put(meta.getId(), job);
+        Thread sender = new Thread(() -> sendChunks(meta, job), "file-upload-" + meta.getId());
+        sender.setDaemon(true);
+        sender.start();
+    }
+
+    private void sendChunks(FileMetadata meta, UploadJob job) {
+        byte[] buffer = new byte[FILE_CHUNK_SIZE];
+        try (InputStream in = new FileInputStream(job.file)) {
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                byte[] chunk = Arrays.copyOf(buffer, read);
+                ObjectNode node = JsonUtil.createObjectNode();
+                node.put("fileId", meta.getId());
+                node.put("chunk", chunk);
+                send(new Message(MessageType.FILE_CHUNK, node));
+            }
+        } catch (Exception e) {
+            uploadsAwaitingComplete.remove(meta.getId());
+            if (job.error != null) {
+                Platform.runLater(() -> job.error.accept("Upload failed: " + e.getMessage()));
+            }
+        }
+    }
+
+    @Override
+    public void download(FileMetadata meta, Consumer<Path> done, Consumer<String> onError) {
+        if (meta == null) {
+            if (onError != null) {
+                Platform.runLater(() -> onError.accept("No file to download"));
+            }
+            return;
+        }
+        pendingDownloads.put(meta.getId(), new DownloadJob(meta, done, onError));
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("fileId", meta.getId());
+        send(new Message(MessageType.DOWNLOAD_FILE_REQ, node));
+    }
+
+    @Override
+    public void listFiles(String contextType, int contextId, Consumer<List<FileMetadata>> done) {
+        pendingFileList = done;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("contextType", contextType);
+        node.put("contextId", contextId);
+        send(new Message(MessageType.GET_FILES_IN_CONTEXT, node));
+    }
+
+    @Override
+    public EventSubscription onFileReceived(Consumer<FileMetadata> listener) {
+        fileReceivedListeners.add(listener);
+        return () -> fileReceivedListeners.remove(listener);
+    }
+
+    /** Đặt avatar bằng file đã upload (server trả PROFILE_UPDATE_RESP). */
+    public void setAvatarFile(int fileId, Consumer<ProfileView> done, Consumer<String> onError) {
+        pendingAvatarDone = done;
+        pendingAvatarError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("fileId", fileId);
+        send(new Message(MessageType.AVATAR_SET, node));
+    }
+
+    // ─── Helpers & Routing ──────────────────────────────────────────────────────
+
+    void handleUploadComplete(FileMetadata meta) {
+        UploadJob job = meta == null ? null : uploadsAwaitingComplete.remove(meta.getId());
+        if (job != null && job.done != null) {
+            Platform.runLater(() -> job.done.accept(meta));
+        }
+    }
+
+    void handleFileNotify(FileMetadata meta) {
+        for (Consumer<FileMetadata> listener : fileReceivedListeners) {
+            listener.accept(meta);
+        }
+    }
+
+    void handleDownloadResponse(FileMetadata meta, byte[] data) {
+        DownloadJob job = meta == null ? null : pendingDownloads.remove(meta.getId());
+        if (job == null) {
+            return;
+        }
+        Thread saver = new Thread(() -> {
+            try {
+                Path target = FileStore.uniqueDownloadPath(job.meta.getOriginalName());
+                Files.write(target, data == null ? new byte[0] : data);
+                if (job.done != null) {
+                    Platform.runLater(() -> job.done.accept(target));
+                }
+            } catch (Exception e) {
+                if (job.error != null) {
+                    Platform.runLater(() -> job.error.accept("Cannot save file: " + e.getMessage()));
+                }
+            }
+        }, "file-download-" + meta.getId());
+        saver.setDaemon(true);
+        saver.start();
+    }
+
+    void handleFileList(List<FileMetadata> files) {
+        Consumer<List<FileMetadata>> callback = pendingFileList;
+        pendingFileList = null;
+        if (callback != null) {
+            callback.accept(files == null ? List.of() : files);
+        }
+    }
+
+    Consumer<ProfileView> getAndClearPendingAvatarDone() {
+        Consumer<ProfileView> callback = pendingAvatarDone;
+        pendingAvatarDone = null;
+        return callback;
+    }
+
+    Consumer<String> getAndClearPendingAvatarError() {
+        Consumer<String> callback = pendingAvatarError;
+        pendingAvatarError = null;
+        return callback;
+    }
+
+    public void send(Message message) {
+        if (connection != null && connection.isConnected()) {
+            connection.sendMessage(message);
+        } else {
+            Platform.runLater(() -> {
+                if (pendingLoginError != null) pendingLoginError.accept("Not connected to server");
+                if (pendingProfileError != null) pendingProfileError.accept("Not connected to server");
+                if (pendingOtpError != null) pendingOtpError.accept("Not connected to server");
+            });
+        }
+    }
+
+    private void handleMessage(Message msg) {
+        BackendMessageRouter.route(this, msg);
+    }
+
+    // Accessors for Router
+    void setCurrentUser(User user) { this.currentUser = user; }
+    Consumer<Boolean> getAndClearPendingLoginSuccess() { Consumer<Boolean> c = pendingLoginSuccess; pendingLoginSuccess = null; return c; }
+    Consumer<String> getAndClearPendingLoginError() { Consumer<String> c = pendingLoginError; pendingLoginError = null; return c; }
+    Consumer<ProfileView> getAndClearPendingProfileSuccess() { Consumer<ProfileView> c = pendingProfileSuccess; pendingProfileSuccess = null; return c; }
+    Consumer<String> getAndClearPendingProfileError() { Consumer<String> c = pendingProfileError; pendingProfileError = null; return c; }
+    Consumer<String> getAndClearPendingOtpSent() { Consumer<String> c = pendingOtpSent; pendingOtpSent = null; return c; }
+    Consumer<String> getAndClearPendingOtpError() { Consumer<String> c = pendingOtpError; pendingOtpError = null; return c; }
+    Consumer<List<User>> getAndClearPendingUserSearch() { Consumer<List<User>> c = pendingUserSearch; pendingUserSearch = null; return c; }
+    Consumer<List<FriendItem>> getAndClearPendingFriendsList() { Consumer<List<FriendItem>> c = pendingFriendsList; pendingFriendsList = null; return c; }
+    Consumer<List<FriendRequestItem>> getAndClearPendingFriendRequestsList() { Consumer<List<FriendRequestItem>> c = pendingFriendRequestsList; pendingFriendRequestsList = null; return c; }
+    Consumer<List<GroupSummary>> getAndClearPendingGroupSearch() { Consumer<List<GroupSummary>> c = pendingGroupSearch; pendingGroupSearch = null; return c; }
+    Consumer<GroupDetail> getAndClearPendingGroupDetail() { Consumer<GroupDetail> c = pendingGroupDetail; pendingGroupDetail = null; return c; }
+    Consumer<List<MemberItem>> getAndClearPendingGroupMembers() { Consumer<List<MemberItem>> c = pendingGroupMembers; pendingGroupMembers = null; return c; }
+    Consumer<String> getAndClearPendingGroupJoin() { Consumer<String> c = pendingGroupJoin; pendingGroupJoin = null; return c; }
+    Consumer<RoomState> getAndClearPendingRoomState() { Consumer<RoomState> c = pendingRoomState; pendingRoomState = null; return c; }
+    Consumer<List<ConversationItem>> getAndClearPendingConversations() { Consumer<List<ConversationItem>> c = pendingConversations; pendingConversations = null; return c; }
+    Consumer<List<ChatMessage>> getAndClearPendingChatHistory() { Consumer<List<ChatMessage>> c = pendingChatHistory; pendingChatHistory = null; return c; }
+    Consumer<ChatMessage> getAndClearPendingSentMessage() { Consumer<ChatMessage> c = pendingSentMessage; pendingSentMessage = null; return c; }
+    Consumer<List<JoinRequestItem>> getAndClearPendingJoinRequests() { Consumer<List<JoinRequestItem>> c = pendingJoinRequests; pendingJoinRequests = null; return c; }
+    Consumer<ChannelItem> getAndClearPendingChannelCreated() { Consumer<ChannelItem> c = pendingChannelCreated; pendingChannelCreated = null; return c; }
+    Consumer<GroupDetail> getAndClearPendingCreateGroup() { Consumer<GroupDetail> c = pendingCreateGroup; pendingCreateGroup = null; return c; }
+
+    List<Consumer<ChatMessage>> getMessageListeners() { return messageListeners; }
+    List<Consumer<ReadReceipt>> getReadReceiptListeners() { return readReceiptListeners; }
+    List<Consumer<ConversationItem>> getUnreadListeners() { return unreadListeners; }
+    List<Consumer<FriendRequestItem>> getFriendRequestListeners() { return friendRequestListeners; }
+    List<Consumer<Set<Integer>>> getOnlineUsersListeners() { return onlineUsersListeners; }
+    List<Consumer<RoomState>> getRoomStateListeners() { return roomStateListeners; }
+    List<Consumer<User>> getIncomingCallListeners() { return incomingCallListeners; }
+}

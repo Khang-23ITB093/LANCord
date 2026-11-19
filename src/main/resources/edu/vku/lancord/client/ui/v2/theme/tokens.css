@@ -1,0 +1,32 @@
+/* tokens.css — Looked-up color tokens for LANCord v2 (Zalo Light) */
+.root {
+    -zc-blue:        #0068FF;
+    -zc-blue-hover:  #0052CC;
+    -zc-blue-deep:   #0047B3;
+    -zc-blue-soft:   #DBEBFF;
+    -zc-blue-ink:    #14223A;
+
+    -zc-canvas:      #FFFFFF;
+    -zc-backdrop:    #E8ECF1;
+    -zc-surface-1:   #F4F5F7;
+    -zc-surface-2:   #EBEDF0;
+    -zc-divider:     #E4E6EB;
+    -zc-border:      #E4E6EB;
+
+    -zc-ink:         #1A1A1A;
+    -zc-ink-2:       #6B7280;
+    -zc-ink-3:       #9AA0AA;
+    -zc-ink-4:       #9CA3AF;
+    -zc-ink-on-blue: #FFFFFF;
+
+    -zc-danger:      #F5325B;
+    -zc-danger-soft: #FDE8ED;
+    -zc-success:     #18A957;
+    -zc-warning:     #FF9500;
+
+    -zc-scrim:       rgba(0, 0, 0, 0.45);
+
+    /* Typography fallback font family */
+    -zc-font-family: "Be Vietnam Pro", "Segoe UI", "Noto Sans", Arial, sans-serif;
+    -fx-font-family: -zc-font-family;
+}

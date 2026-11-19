@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.SearchField?>
+
+<fx:root type="javafx.scene.layout.VBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         prefWidth="360" prefHeight="380" spacing="8"
+         style="-fx-background-color: -zc-canvas; -fx-background-radius: 12px; -fx-border-color: -zc-divider; -fx-border-radius: 12px; -fx-border-width: 1px; -fx-padding: 12px;">
+
+    <fx:define>
+        <ToggleGroup fx:id="categoryGroup" />
+    </fx:define>
+
+    <!-- Top Search Field -->
+    <SearchField fx:id="searchField" promptText="Search emoji..." />
+
+    <!-- Category Tabs -->
+    <HBox spacing="4" alignment="CENTER_LEFT">
+        <ToggleButton fx:id="tabSmileys" text="😀" toggleGroup="$categoryGroup" selected="true" styleClass="chip, chip-neutral" />
+        <ToggleButton fx:id="tabPeople" text="👋" toggleGroup="$categoryGroup" styleClass="chip, chip-neutral" />
+        <ToggleButton fx:id="tabNature" text="🐶" toggleGroup="$categoryGroup" styleClass="chip, chip-neutral" />
+        <ToggleButton fx:id="tabFood" text="🍔" toggleGroup="$categoryGroup" styleClass="chip, chip-neutral" />
+        <ToggleButton fx:id="tabActivity" text="⚽" toggleGroup="$categoryGroup" styleClass="chip, chip-neutral" />
+        <ToggleButton fx:id="tabTravel" text="✈️" toggleGroup="$categoryGroup" styleClass="chip, chip-neutral" />
+        <ToggleButton fx:id="tabObjects" text="💡" toggleGroup="$categoryGroup" styleClass="chip, chip-neutral" />
+        <ToggleButton fx:id="tabSymbols" text="❤️" toggleGroup="$categoryGroup" styleClass="chip, chip-neutral" />
+    </HBox>
+
+    <!-- Emojis Grid in ScrollPane -->
+    <ScrollPane fitToWidth="true" VBox.vgrow="ALWAYS" style="-fx-background-color: transparent; -fx-padding: 0;">
+        <FlowPane fx:id="emojiGrid" hgap="4" vgap="4" style="-fx-background-color: transparent; -fx-padding: 4px;" />
+    </ScrollPane>
+
+    <!-- Bottom Footer label -->
+    <Label text="Emoji Picker" style="-fx-font-size: 11px; -fx-text-fill: -zc-ink-3;" />
+</fx:root>

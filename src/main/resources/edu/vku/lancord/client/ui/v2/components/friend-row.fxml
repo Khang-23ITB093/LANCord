@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Priority?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.AvatarView?>
+<?import edu.vku.lancord.client.ui.v2.components.IconButton?>
+
+<fx:root type="javafx.scene.layout.HBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         alignment="CENTER_LEFT" spacing="12" prefHeight="64" minHeight="64" maxHeight="64"
+         style="-fx-background-color: -zc-canvas; -fx-border-color: transparent transparent -zc-divider transparent; -fx-border-width: 0 0 1px 0; -fx-padding: 0 16px;">
+
+    <!-- Avatar with Online Dot -->
+    <AvatarView fx:id="avatarView" />
+
+    <!-- Name and Status Text -->
+    <VBox alignment="CENTER_LEFT" spacing="2" HBox.hgrow="ALWAYS">
+        <Label fx:id="nameLabel" text="Friend Name" style="-fx-font-weight: 600; -fx-font-size: 14px; -fx-text-fill: -zc-ink;" />
+        <Label fx:id="statusLabel" text="● Active now" style="-fx-font-size: 12px; -fx-text-fill: -zc-success;" />
+    </VBox>
+
+    <!-- Normal Actions: Message + More -->
+    <HBox fx:id="normalActions" alignment="CENTER_RIGHT" spacing="8">
+        <Button fx:id="messageBtn" text="Message" styleClass="btn-secondary, btn-sm"
+                style="-fx-font-weight: 600; -fx-font-size: 12px; -fx-text-fill: -zc-blue;" />
+        <IconButton fx:id="moreBtn" accessibleText="More actions" />
+    </HBox>
+
+    <!-- Pending Actions: Accept + Decline -->
+    <HBox fx:id="pendingActions" alignment="CENTER_RIGHT" spacing="8" managed="false" visible="false">
+        <Button fx:id="acceptBtn" text="Accept" styleClass="btn-primary, btn-sm" style="-fx-font-weight: 600; -fx-font-size: 12px;" />
+        <Button fx:id="declineBtn" text="Decline" styleClass="btn-secondary, btn-sm" style="-fx-font-size: 12px; -fx-text-fill: -zc-danger;" />
+    </HBox>
+</fx:root>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.shape.Circle?>
+<?import edu.vku.lancord.client.ui.v2.components.AvatarView?>
+<?import edu.vku.lancord.client.ui.v2.components.Badge?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="edu.vku.lancord.client.ui.v2.shell.rail.RailController"
+      prefWidth="72" minWidth="72" maxWidth="72" alignment="TOP_CENTER" spacing="12"
+      style="-fx-background-color: -zc-canvas; -fx-border-color: transparent -zc-divider transparent transparent; -fx-border-width: 0 1px 0 0; -fx-padding: 16px 0;">
+
+    <fx:define>
+        <ToggleGroup fx:id="navGroup" />
+    </fx:define>
+
+    <!-- Top Logo -->
+    <StackPane fx:id="railLogo" prefWidth="44" prefHeight="44" style="-fx-cursor: hand;">
+        <Circle radius="22" fill="#0068FF" />
+        <Label text="LC" style="-fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 16px;" />
+    </StackPane>
+
+    <!-- Nav Items -->
+    <StackPane>
+        <ToggleButton fx:id="railChatsBtn" toggleGroup="$navGroup" styleClass="rail-btn" selected="true" />
+        <Badge fx:id="unreadBadgeRail" StackPane.alignment="TOP_RIGHT" />
+    </StackPane>
+
+    <ToggleButton fx:id="railFriendsBtn" toggleGroup="$navGroup" styleClass="rail-btn" />
+    <ToggleButton fx:id="railGroupsBtn" toggleGroup="$navGroup" styleClass="rail-btn" />
+    <ToggleButton fx:id="railNotificationsBtn" toggleGroup="$navGroup" styleClass="rail-btn" />
+
+    <!-- Create Button -->
+    <Button fx:id="railCreateBtn" styleClass="rail-btn-create" />
+
+    <!-- Spacer to push bottom items -->
+    <Region VBox.vgrow="ALWAYS" />
+
+    <!-- User Avatar & Settings -->
+    <AvatarView fx:id="railProfileBtn" />
+    <ToggleButton fx:id="railSettingsBtn" toggleGroup="$navGroup" styleClass="rail-btn" />
+</VBox>

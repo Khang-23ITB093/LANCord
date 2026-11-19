@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+
+<fx:root type="javafx.scene.layout.HBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         alignment="CENTER_LEFT" spacing="8" prefHeight="40" minHeight="40" maxHeight="40"
+         styleClass="room-row">
+    <!-- Active Left Bar Indicator -->
+    <StackPane fx:id="accentBar" prefWidth="3" minWidth="3" maxWidth="3" prefHeight="22"
+               styleClass="channel-accent-bar" visible="false" managed="false" />
+
+    <!-- Speaker Icon -->
+    <StackPane fx:id="iconHost" prefWidth="20" alignment="CENTER" />
+
+    <!-- Room Name -->
+    <Label fx:id="nameLabel" text="🔊 Room A" styleClass="channel-name" />
+
+    <Region HBox.hgrow="ALWAYS" />
+
+    <!-- Status / Count Label -->
+    <Label fx:id="countLabel" text="Empty" styleClass="room-count-label" />
+</fx:root>

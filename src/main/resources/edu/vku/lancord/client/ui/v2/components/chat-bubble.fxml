@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.AvatarView?>
+
+<fx:root type="javafx.scene.layout.HBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         spacing="8" maxWidth="Infinity" style="-fx-padding: 3px 16px;">
+
+    <!-- Left Avatar (for incoming messages in group or DM) -->
+    <AvatarView fx:id="avatarView" managed="false" visible="false" />
+
+    <!-- Message Content Box -->
+    <VBox fx:id="messageContainer" spacing="3" maxWidth="680">
+        <!-- Sender Name (visible in group chats for incoming messages) -->
+        <Label fx:id="senderNameLabel" text="Alice" managed="false" visible="false"
+               style="-fx-font-weight: 700; -fx-font-size: 12px; -fx-text-fill: -zc-ink-2; -fx-padding: 0 0 2px 2px;" />
+
+        <!-- Bubble Body -->
+        <VBox fx:id="bubbleBox" spacing="6" styleClass="bubble">
+            <!-- Text Content -->
+            <Label fx:id="contentLabel" wrapText="true" styleClass="bubble-text" />
+
+            <!-- Custom Content Attachment Host (File, Image, Audio) -->
+            <StackPane fx:id="customContentHost" managed="false" visible="false" alignment="CENTER_LEFT" />
+        </VBox>
+
+        <!-- Meta Line: Time & Status -->
+        <HBox fx:id="metaBox" alignment="CENTER_RIGHT" spacing="4" style="-fx-padding: 2px 4px 0 4px;">
+            <Label fx:id="timeLabel" text="10:02" styleClass="bubble-meta" />
+            <Label fx:id="statusLabel" text="Seen" styleClass="bubble-meta" style="-fx-text-fill: -zc-blue;" managed="false" visible="false" />
+        </HBox>
+    </VBox>
+</fx:root>

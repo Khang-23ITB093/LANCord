@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.layout.Priority?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.ChatHeader?>
+<?import edu.vku.lancord.client.ui.v2.components.MessageComposer?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="edu.vku.lancord.client.ui.v2.pages.chat.DmPageController"
+      style="-fx-background-color: -zc-backdrop;" prefWidth="928" prefHeight="800">
+
+    <!-- Top Chat Header (56px) -->
+    <ChatHeader fx:id="header" />
+
+    <!-- Chat Message Thread (Backdrop #E8ECF1) -->
+    <ScrollPane fx:id="scrollPane" fitToWidth="true" VBox.vgrow="ALWAYS"
+                style="-fx-background: -zc-backdrop; -fx-background-color: -zc-backdrop; -fx-padding: 0; -fx-border-width: 0;">
+        <VBox fx:id="threadBox" spacing="6" style="-fx-background-color: -zc-backdrop; -fx-padding: 16px 0;" />
+    </ScrollPane>
+
+    <!-- Bottom Message Composer -->
+    <MessageComposer fx:id="composer" />
+</VBox>

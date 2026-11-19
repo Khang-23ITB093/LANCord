@@ -35,6 +35,12 @@ public class ServerMain {
         if (!prepareStorage()) {
             return;
         }
+        if (hasFlag(args, "--seed")) {
+            edu.vku.lancord.server.db.DatabaseSeeder.runSeed();
+            if (hasFlag(args, "--seed-only")) {
+                return;
+            }
+        }
         boolean dbReady = checkDatabase();
 
         if (headless) {

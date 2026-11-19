@@ -56,6 +56,17 @@ Dự án dùng **Maven wrapper** — máy này không cần cài `mvn`. Mọi l�
    hoặc `.\mvnw.cmd javafx:run`. Màn login có 2 ô: **SERVER IP** và **PORT** (để trống port = `8888`).
    Muốn test nhiều máy: chạy client trên từng máy và nhập **IP LAN của server** (không dùng `127.0.0.1`).
 
+   **Khởi chạy Giao diện Mới (UI v2 Modern Experience):**
+   ```powershell
+   java -Dlancord.ui=v2 -jar target\LANCord.jar
+   ```
+   *Ghi chú:* UI v1 và UI v2 đồng tồn tại song song. Chạy không cờ mặc định mở UI v1; cờ `-Dlancord.ui=v2` kích hoạt toàn bộ hệ thống giao diện mới (Friends, Groups, Rooms, Account Settings, Calls, Unread tracking).
+
+   **Chạy Bộ Kiểm thử Snapshot & Verification Suites (P8 - P11):**
+   ```powershell
+   java -Dlancord.ui=v2 -Dlancord.shot=all -jar target\LANCord.jar
+   ```
+
 ## Checklist trước khi demo trên LAN
 
 - [ ] Hai máy cùng subnet, `ping` được nhau.

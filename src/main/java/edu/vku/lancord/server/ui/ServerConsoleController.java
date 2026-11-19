@@ -13,6 +13,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
@@ -73,6 +74,18 @@ public class ServerConsoleController {
     @FXML private Label uptimeLabel;
     @FXML private Label droppedLabel;
 
+    @FXML private Label smtpStatusChip;
+    @FXML private TextField smtpHostField;
+    @FXML private TextField smtpPortField;
+    @FXML private TextField smtpUserField;
+    @FXML private PasswordField smtpPassField;
+    @FXML private TextField smtpFromField;
+    @FXML private Button saveSmtpBtn;
+    @FXML private Button testConnBtn;
+    @FXML private Label smtpConnResultLabel;
+    @FXML private TextField smtpTestEmailField;
+    @FXML private Label smtpTestResultLabel;
+
     private final ServerRuntime runtime = new ServerRuntime();
     private ActivityLogView activityView;
     private OnlineUsersView onlineView;
@@ -105,7 +118,122 @@ public class ServerConsoleController {
 
         setRunningState(false);
         onlineView.refresh();
+        smtpHostField.setText(PREFS.get("smtpHost", "smtp.gmail.com"));
+        smtpPortField.setText(PREFS.get("smtpPort", "465"));
+        smtpUserField.setText(PREFS.get("smtpUser", ""));
+        smtpFromField.setText(PREFS.get("smtpFrom", ""));
+        updateSmtpChip();
         startTimers();
+    }
+
+    @FXML
+    public void onSaveSmtp() {
+        String host = smtpHostField.getText() != null ? smtpHostField.getText().trim() : "";
+        int parsedPort = 465;
+        try {
+            if (smtpPortField.getText() != null && !smtpPortField.getText().isBlank()) {
+                parsedPort = Integer.parseInt(smtpPortField.getText().trim());
+            }
+        } catch (Exception ignored) {}
+        final int port = parsedPort;
+        String user = smtpUserField.getText() != null ? smtpUserField.getText().trim() : "";
+        String pass = smtpPassField.getText() != null ? smtpPassField.getText().trim() : "";
+        String from = smtpFromField.getText() != null ? smtpFromField.getText().trim() : "";
+
+        PREFS.put("smtpHost", host);
+        PREFS.put("smtpPort", String.valueOf(port));
+        PREFS.put("smtpUser", user);
+        PREFS.put("smtpFrom", from);
+
+        runtime.applySmtp(host, port, user, pass, from);
+        updateSmtpChip();
+        smtpConnResultLabel.setText("✓ Đã lưu cấu hình SMTP.");
+        smtpConnResultLabel.setStyle("-fx-text-fill: #248046;");
+    }
+
+    @FXML
+    public void onTestConnection() {
+        String host = smtpHostField.getText() != null ? smtpHostField.getText().trim() : "smtp.gmail.com";
+        int parsedPort = 465;
+        try {
+            if (smtpPortField.getText() != null && !smtpPortField.getText().isBlank()) {
+                parsedPort = Integer.parseInt(smtpPortField.getText().trim());
+            }
+        } catch (Exception ignored) {}
+        final int port = parsedPort;
+        String user = smtpUserField.getText() != null ? smtpUserField.getText().trim() : "";
+        String pass = smtpPassField.getText() != null ? smtpPassField.getText().trim() : "";
+
+        if (user.isEmpty() || !user.contains("@")) {
+            smtpConnResultLabel.setText("Vui lòng nhập địa chỉ Email/Username hợp lệ!");
+            smtpConnResultLabel.setStyle("-fx-text-fill: #DA373C;");
+            return;
+        }
+        if (pass.isEmpty()) {
+            smtpConnResultLabel.setText("Vui lòng nhập Mật khẩu ứng dụng (App Password)!");
+            smtpConnResultLabel.setStyle("-fx-text-fill: #DA373C;");
+            return;
+        }
+
+        testConnBtn.setDisable(true);
+        saveSmtpBtn.setDisable(true);
+        smtpConnResultLabel.setText("Đang kiểm tra kết nối và xác thực tới " + host + ":" + port + "...");
+        smtpConnResultLabel.setStyle("-fx-text-fill: #5865F2;");
+
+        new Thread(() -> {
+            try {
+                runtime.testSmtpConnection(host, port, user, pass);
+                javafx.application.Platform.runLater(() -> {
+                    testConnBtn.setDisable(false);
+                    saveSmtpBtn.setDisable(false);
+                    smtpConnResultLabel.setText("✅ Kết nối và xác thực SMTP thành công!");
+                    smtpConnResultLabel.setStyle("-fx-text-fill: #248046; -fx-font-weight: bold;");
+                });
+            } catch (Exception e) {
+                javafx.application.Platform.runLater(() -> {
+                    testConnBtn.setDisable(false);
+                    saveSmtpBtn.setDisable(false);
+                    smtpConnResultLabel.setText("❌ " + e.getMessage());
+                    smtpConnResultLabel.setStyle("-fx-text-fill: #DA373C;");
+                });
+            }
+        }, "SMTP-Conn-Test").start();
+    }
+
+    @FXML
+    public void onTestSmtp() {
+        String testEmail = smtpTestEmailField.getText() != null ? smtpTestEmailField.getText().trim() : "";
+        if (testEmail.isEmpty()) {
+            smtpTestResultLabel.setText("Vui lòng nhập email nhận thử nghiệm.");
+            smtpTestResultLabel.setStyle("-fx-text-fill: #DA373C;");
+            return;
+        }
+        smtpTestResultLabel.setText("Đang gửi...");
+        smtpTestResultLabel.setStyle("-fx-text-fill: #DBDEE1;");
+        new Thread(() -> {
+            try {
+                runtime.testSmtp(testEmail);
+                javafx.application.Platform.runLater(() -> {
+                    smtpTestResultLabel.setText("✓ Gửi thử thành công tới " + testEmail);
+                    smtpTestResultLabel.setStyle("-fx-text-fill: #248046;");
+                });
+            } catch (Exception e) {
+                javafx.application.Platform.runLater(() -> {
+                    smtpTestResultLabel.setText("✗ Thất bại: " + e.getMessage());
+                    smtpTestResultLabel.setStyle("-fx-text-fill: #DA373C;");
+                });
+            }
+        }, "SMTP-Test").start();
+    }
+
+    private void updateSmtpChip() {
+        if (edu.vku.lancord.server.mail.MailService.isConfigured()) {
+            smtpStatusChip.setText("● Đã cấu hình (" + edu.vku.lancord.server.mail.MailService.getSmtpUser() + ")");
+            smtpStatusChip.setStyle("-fx-text-fill: #248046; -fx-font-weight: bold;");
+        } else {
+            smtpStatusChip.setText("● Dev-mode (In mã OTP ra Activity Log)");
+            smtpStatusChip.setStyle("-fx-text-fill: #5865F2; -fx-font-weight: bold;");
+        }
     }
 
     @FXML

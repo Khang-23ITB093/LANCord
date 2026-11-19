@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+
+<fx:root type="javafx.scene.layout.HBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         alignment="CENTER" spacing="10" styleClass="otp-input-root">
+    <TextField fx:id="box0" styleClass="otp-box" alignment="CENTER" prefWidth="48" prefHeight="56" />
+    <TextField fx:id="box1" styleClass="otp-box" alignment="CENTER" prefWidth="48" prefHeight="56" />
+    <TextField fx:id="box2" styleClass="otp-box" alignment="CENTER" prefWidth="48" prefHeight="56" />
+    <TextField fx:id="box3" styleClass="otp-box" alignment="CENTER" prefWidth="48" prefHeight="56" />
+    <TextField fx:id="box4" styleClass="otp-box" alignment="CENTER" prefWidth="48" prefHeight="56" />
+    <TextField fx:id="box5" styleClass="otp-box" alignment="CENTER" prefWidth="48" prefHeight="56" />
+</fx:root>

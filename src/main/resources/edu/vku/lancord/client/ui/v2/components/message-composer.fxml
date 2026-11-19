@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Priority?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.IconButton?>
+
+<fx:root type="javafx.scene.layout.VBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         spacing="8" style="-fx-background-color: -zc-canvas; -fx-border-color: -zc-divider transparent transparent transparent; -fx-border-width: 1px 0 0 0; -fx-padding: 8px 16px 12px 16px;">
+
+    <!-- Optional Floating Drawer / Tray Host -->
+    <StackPane fx:id="drawerHost" managed="false" visible="false" alignment="BOTTOM_CENTER" style="-fx-padding: 0 0 4px 0;" />
+
+    <!-- Main Input Bar -->
+    <HBox fx:id="inputBar" alignment="CENTER_LEFT" spacing="6" prefHeight="48" minHeight="48"
+          style="-fx-background-color: -zc-surface-1; -fx-background-radius: 24px; -fx-padding: 0 8px 0 12px;">
+
+        <!-- Emoji, Sticker, Attachment buttons -->
+        <IconButton fx:id="emojiBtn" accessibleText="Choose emoji" />
+        <IconButton fx:id="stickerBtn" accessibleText="Choose sticker" />
+        <IconButton fx:id="attachBtn" accessibleText="Attach file or photo" />
+
+        <!-- Input Text Field -->
+        <TextField fx:id="textField" promptText="Message..." HBox.hgrow="ALWAYS"
+                   style="-fx-background-color: transparent; -fx-border-color: transparent; -fx-font-size: 14px; -fx-padding: 0 6px;" />
+
+        <!-- Dynamic Action: Mic vs Send -->
+        <StackPane fx:id="actionBtnHost">
+            <IconButton fx:id="micBtn" accessibleText="Record voice message" />
+            <Button fx:id="sendBtn" styleClass="btn-primary" prefWidth="36" prefHeight="36" minWidth="36" minHeight="36"
+                    style="-fx-background-radius: 18px; -fx-padding: 0; -fx-alignment: CENTER;" managed="false" visible="false" />
+        </StackPane>
+    </HBox>
+</fx:root>

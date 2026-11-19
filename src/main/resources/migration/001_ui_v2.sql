@@ -1,0 +1,68 @@
+-- Migration 001_ui_v2.sql
+-- LANCord UI v2 database schema upgrade
+
+ALTER TABLE users
+  ADD COLUMN display_name VARCHAR(64) NULL,
+  ADD COLUMN avatar_path VARCHAR(255) NULL,
+  ADD COLUMN email VARCHAR(190) NULL,
+  ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0,
+  ADD COLUMN updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  ADD UNIQUE KEY uq_users_email (email);
+
+ALTER TABLE chat_groups
+  ADD COLUMN description VARCHAR(200) NULL,
+  ADD COLUMN avatar_path VARCHAR(255) NULL,
+  ADD COLUMN join_policy ENUM('OPEN','APPROVAL','INVITE_ONLY') NOT NULL DEFAULT 'OPEN',
+  ADD COLUMN is_public TINYINT(1) NOT NULL DEFAULT 1;
+
+ALTER TABLE group_members
+  ADD COLUMN role ENUM('OWNER','ADMIN','MEMBER') NOT NULL DEFAULT 'MEMBER',
+  ADD COLUMN status ENUM('ACTIVE','PENDING','BANNED') NOT NULL DEFAULT 'ACTIVE';
+
+ALTER TABLE channels
+  ADD COLUMN kind ENUM('TEXT','ROOM') NOT NULL DEFAULT 'TEXT',
+  ADD COLUMN is_private TINYINT(1) NOT NULL DEFAULT 0,
+  ADD COLUMN topic VARCHAR(255) NULL,
+  ADD COLUMN position INT NOT NULL DEFAULT 0;
+
+ALTER TABLE messages
+  ADD COLUMN kind ENUM('TEXT','STICKER') NOT NULL DEFAULT 'TEXT';
+
+CREATE TABLE IF NOT EXISTS verification_codes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  purpose ENUM('EMAIL','PASSWORD_CHANGE','PASSWORD_RESET') NOT NULL,
+  target VARCHAR(190) NOT NULL,
+  code_hash VARCHAR(255) NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  expires_at TIMESTAMP NOT NULL,
+  consumed_at TIMESTAMP NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_vc_user_purpose (user_id, purpose, created_at),
+  CONSTRAINT fk_vc_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS friendships (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  requester_id INT NOT NULL,
+  addressee_id INT NOT NULL,
+  status ENUM('PENDING','ACCEPTED','BLOCKED') NOT NULL DEFAULT 'PENDING',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_friend_pair (requester_id, addressee_id),
+  KEY idx_fr_addressee (addressee_id, status),
+  CONSTRAINT fk_fr_requester FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_fr_addressee FOREIGN KEY (addressee_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS conversation_reads (
+  user_id INT NOT NULL,
+  context_type ENUM('DM','GROUP') NOT NULL,
+  context_id INT NOT NULL,
+  last_read_message_id INT NOT NULL DEFAULT 0,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, context_type, context_id),
+  CONSTRAINT fk_cr_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_messages_unread ON messages (type, receiver_id, sender_id, id);

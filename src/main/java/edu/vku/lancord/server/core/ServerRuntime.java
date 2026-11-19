@@ -38,6 +38,27 @@ public class ServerRuntime {
         return port;
     }
 
+    public void applySmtp(String host, int port, String user, String password, String from) {
+        edu.vku.lancord.server.mail.MailService.configure(host, port, user, password, from);
+        ServerEventBus.publish(EventKind.SERVER_START, "smtp-config",
+                "SMTP configured: " + (host.isEmpty() ? "None (Dev-mode)" : host + ":" + port + " (" + user + ")"));
+    }
+
+    public void testSmtpConnection(String host, int port, String user, String password) throws Exception {
+        edu.vku.lancord.server.mail.MailService.testConnection(host, port, user, password);
+    }
+
+    public void testSmtp(String toEmail) throws Exception {
+        if (!edu.vku.lancord.server.mail.MailService.isConfigured()) {
+            throw new IllegalStateException("Chưa cấu hình thông tin SMTP");
+        }
+        edu.vku.lancord.server.mail.MailService.sendEmailSync(
+                toEmail,
+                "LANCord SMTP Test",
+                "Test email from LANCord Server Console.\r\nSMTPS connection verified successfully!"
+        );
+    }
+
     /**
      * Bind cổng và bắt đầu nhận client. Chặn tới khi bind xong, để lỗi (port bị chiếm,
      * port không hợp lệ) ném thẳng cho UI hiện thông báo thay vì chết âm thầm.

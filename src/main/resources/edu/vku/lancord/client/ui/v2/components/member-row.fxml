@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.AvatarView?>
+<?import edu.vku.lancord.client.ui.v2.components.Chip?>
+<?import edu.vku.lancord.client.ui.v2.components.IconButton?>
+
+<fx:root type="javafx.scene.layout.HBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         alignment="CENTER_LEFT" spacing="12" prefHeight="56" minHeight="56" maxHeight="56"
+         styleClass="member-row">
+    <padding>
+        <Insets top="8" right="16" bottom="8" left="16" />
+    </padding>
+
+    <!-- Avatar -->
+    <AvatarView fx:id="avatarView" />
+
+    <!-- Name & Handle -->
+    <VBox spacing="2" alignment="CENTER_LEFT">
+        <HBox spacing="8" alignment="CENTER_LEFT">
+            <Label fx:id="nameLabel" text="Alice Nguyen" styleClass="member-name" />
+            <Chip fx:id="roleChip" text="Owner" />
+        </HBox>
+        <Label fx:id="handleLabel" text="@alice" styleClass="member-handle" />
+    </VBox>
+
+    <Region HBox.hgrow="ALWAYS" />
+
+    <!-- Status dot / More Actions button -->
+    <IconButton fx:id="moreBtn" />
+</fx:root>

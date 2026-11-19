@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.shape.Circle?>
+<?import edu.vku.lancord.client.ui.v2.components.StatusDot?>
+
+<fx:root type="javafx.scene.layout.StackPane" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         styleClass="avatar-view">
+    <Circle fx:id="bgCircle" />
+    <Label fx:id="initialsLabel" styleClass="avatar-initials" />
+    <ImageView fx:id="avatarImage" visible="false" />
+    <StatusDot fx:id="statusDot" visible="false" StackPane.alignment="BOTTOM_RIGHT" />
+</fx:root>

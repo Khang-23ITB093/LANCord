@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<fx:root type="javafx.scene.layout.HBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         alignment="CENTER" spacing="12" prefHeight="84"
+         style="-fx-background-color: -zc-canvas; -fx-background-radius: 12px; -fx-border-color: -zc-divider; -fx-border-radius: 12px; -fx-border-width: 1px; -fx-padding: 10px 16px;">
+
+    <!-- Tile 1: File -->
+    <VBox fx:id="fileTile" alignment="CENTER" spacing="4" prefWidth="96" prefHeight="68"
+          style="-fx-background-color: -zc-surface-1; -fx-background-radius: 8px; -fx-cursor: hand; -fx-padding: 8px;">
+        <StackPane fx:id="fileIconHost" />
+        <Label text="File" style="-fx-font-size: 11px; -fx-font-weight: 600; -fx-text-fill: -zc-ink;" />
+    </VBox>
+
+    <!-- Tile 2: Image -->
+    <VBox fx:id="imageTile" alignment="CENTER" spacing="4" prefWidth="96" prefHeight="68"
+          style="-fx-background-color: -zc-surface-1; -fx-background-radius: 8px; -fx-cursor: hand; -fx-padding: 8px;">
+        <StackPane fx:id="imageIconHost" />
+        <Label text="Image" style="-fx-font-size: 11px; -fx-font-weight: 600; -fx-text-fill: -zc-ink;" />
+    </VBox>
+
+    <!-- Tile 3: Camera -->
+    <VBox fx:id="cameraTile" alignment="CENTER" spacing="4" prefWidth="96" prefHeight="68"
+          style="-fx-background-color: -zc-surface-1; -fx-background-radius: 8px; -fx-cursor: hand; -fx-padding: 8px;">
+        <StackPane fx:id="cameraIconHost" />
+        <Label text="Camera" style="-fx-font-size: 11px; -fx-font-weight: 600; -fx-text-fill: -zc-ink;" />
+    </VBox>
+</fx:root>

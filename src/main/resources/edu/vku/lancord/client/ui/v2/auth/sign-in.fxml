@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Hyperlink?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="edu.vku.lancord.client.ui.v2.auth.SignInController"
+      spacing="16" prefWidth="380" maxWidth="380"
+      style="-fx-background-color: -zc-canvas; -fx-background-radius: 12px; -fx-padding: 28px; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.08), 16, 0, 0, 4);">
+
+    <!-- Header -->
+    <VBox spacing="4">
+        <Label text="Sign in" styleClass="t-h1" />
+        <Label text="Welcome back to LANCord" styleClass="t-meta" />
+    </VBox>
+
+    <!-- Error message banner -->
+    <Label fx:id="formError" visible="false" managed="false" wrapText="true"
+           style="-fx-text-fill: -zc-danger; -fx-font-size: 13px;" />
+
+    <!-- Username -->
+    <VBox spacing="6">
+        <Label text="Username" styleClass="t-cell" />
+        <TextField fx:id="usernameField" promptText="khang" prefHeight="40" />
+    </VBox>
+
+    <!-- Password -->
+    <VBox spacing="6">
+        <HBox alignment="CENTER_LEFT">
+            <Label text="Password" styleClass="t-cell" HBox.hgrow="ALWAYS" maxWidth="Infinity" />
+            <Hyperlink fx:id="forgotLink" text="Forgot?" styleClass="t-meta" />
+        </HBox>
+        <PasswordField fx:id="passwordField" promptText="••••••••" prefHeight="40" />
+    </VBox>
+
+    <!-- Remember check -->
+    <CheckBox fx:id="rememberCheck" text="Keep me signed in" styleClass="t-meta" />
+
+    <!-- Submit Button -->
+    <Button fx:id="signInBtn" text="Sign in" maxWidth="Infinity" prefHeight="44" styleClass="btn-primary" />
+
+    <!-- Divider -->
+    <HBox alignment="CENTER" spacing="8">
+        <VBox styleClass="divider-horizontal" HBox.hgrow="ALWAYS" />
+        <Label text="or" styleClass="t-caption" />
+        <VBox styleClass="divider-horizontal" HBox.hgrow="ALWAYS" />
+    </HBox>
+
+    <!-- Create account button -->
+    <Button fx:id="createAccountLink" text="Create an account" maxWidth="Infinity" prefHeight="40" styleClass="btn-soft" />
+
+    <!-- Collapsible Server settings -->
+    <VBox spacing="8" style="-fx-padding: 4px 0 0 0;">
+        <Hyperlink fx:id="serverSettingsToggle" text="▸ Server settings" styleClass="t-caption" />
+        <VBox fx:id="serverSettingsBox" visible="false" managed="false" spacing="8"
+              style="-fx-background-color: -zc-surface-1; -fx-background-radius: 8px; -fx-padding: 10px;">
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <Label text="IP:" styleClass="t-caption" prefWidth="36" />
+                <TextField fx:id="serverIpField" text="10.0.0.5" prefHeight="32" HBox.hgrow="ALWAYS" />
+            </HBox>
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <Label text="Port:" styleClass="t-caption" prefWidth="36" />
+                <TextField fx:id="serverPortField" text="8888" prefHeight="32" HBox.hgrow="ALWAYS" />
+            </HBox>
+        </VBox>
+    </VBox>
+</VBox>

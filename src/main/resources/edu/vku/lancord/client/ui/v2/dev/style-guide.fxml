@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.AvatarView?>
+<?import edu.vku.lancord.client.ui.v2.components.Badge?>
+<?import edu.vku.lancord.client.ui.v2.components.Chip?>
+<?import edu.vku.lancord.client.ui.v2.components.DaySeparator?>
+<?import edu.vku.lancord.client.ui.v2.components.EmptyState?>
+<?import edu.vku.lancord.client.ui.v2.components.IconButton?>
+<?import edu.vku.lancord.client.ui.v2.components.SearchField?>
+<?import edu.vku.lancord.client.ui.v2.components.StatusDot?>
+
+<ScrollPane fitToWidth="true" style="-fx-background-color: -zc-backdrop;" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="edu.vku.lancord.client.ui.v2.dev.StyleGuideController">
+    <VBox spacing="24" style="-fx-background-color: -zc-backdrop; -fx-padding: 32px;">
+        <!-- Header -->
+        <VBox spacing="4" style="-fx-background-color: -zc-canvas; -fx-padding: 20px; -fx-background-radius: 12px;">
+            <Label text="LANCord v2 Design System &amp; Component Styleguide" styleClass="t-display" />
+            <Label text="Theme: Zalo Light (#0068FF anchor, #FFFFFF canvas, #E8ECF1 backdrop)" styleClass="t-meta" />
+            <Label text="Font test: Nguyễn Văn Ậ — Tiếng Việt hiển thị chuẩn đầy đủ dấu thanh điệu" styleClass="t-body-strong" />
+        </VBox>
+
+        <!-- Typography -->
+        <VBox spacing="12" style="-fx-background-color: -zc-canvas; -fx-padding: 20px; -fx-background-radius: 12px;">
+            <Label text="1. Typography Hierarchy" styleClass="t-h2" />
+            <Label text="Display 28px: Welcome to LANCord v2" styleClass="t-display" />
+            <Label text="H1 24px: Direct Messages &amp; Channels" styleClass="t-h1" />
+            <Label text="H2 20px: Group Settings &amp; Members" styleClass="t-h2" />
+            <Label text="Title 17px: Alice Nguyen (Active now)" styleClass="t-title" />
+            <Label text="Body 15px: Hello, are we meeting in Room A at 3 PM?" styleClass="t-body" />
+            <Label text="Body-Strong 15px: Important announcement by Admin" styleClass="t-body-strong" />
+            <Label text="Cell 14px: Security and Privacy settings" styleClass="t-cell" />
+            <Label text="Meta 13px: Yesterday at 10:45 PM • 120 chars preview" styleClass="t-meta" />
+            <Label text="Caption 11px: JUST NOW • PINNED" styleClass="t-caption" />
+            <Label text="Micro 10px: STEP 1 OF 3" styleClass="t-micro" />
+        </VBox>
+
+        <!-- Buttons -->
+        <VBox spacing="12" style="-fx-background-color: -zc-canvas; -fx-padding: 20px; -fx-background-radius: 12px;">
+            <Label text="2. Button Variants" styleClass="t-h2" />
+            <FlowPane hgap="12" vgap="12">
+                <Button text="Primary CTA" styleClass="btn-primary" />
+                <Button text="Soft Button" styleClass="btn-soft" />
+                <Button text="Outline Button" styleClass="btn-outline" />
+                <Button text="Ghost Button" styleClass="btn-ghost" />
+                <Button text="Danger Action" styleClass="btn-danger" />
+                <Button text="Disabled" disable="true" styleClass="btn-primary" />
+                <IconButton fx:id="chatIconBtn" />
+                <IconButton fx:id="settingsIconBtn" />
+                <IconButton fx:id="phoneIconBtn" />
+                <Button text="➤" styleClass="btn-send" />
+            </FlowPane>
+        </VBox>
+
+        <!-- Inputs & Search -->
+        <VBox spacing="12" style="-fx-background-color: -zc-canvas; -fx-padding: 20px; -fx-background-radius: 12px;">
+            <Label text="3. Form Inputs &amp; Search" styleClass="t-h2" />
+            <HBox spacing="16">
+                <VBox spacing="6" HBox.hgrow="ALWAYS">
+                    <Label text="Standard Input" styleClass="t-cell" />
+                    <TextField promptText="Enter your username..." />
+                </VBox>
+                <VBox spacing="6" HBox.hgrow="ALWAYS">
+                    <Label text="Password Field" styleClass="t-cell" />
+                    <PasswordField promptText="Enter password..." />
+                </VBox>
+                <VBox spacing="6" HBox.hgrow="ALWAYS">
+                    <Label text="Capsule Search Field" styleClass="t-cell" />
+                    <SearchField fx:id="sampleSearchField" />
+                </VBox>
+            </HBox>
+        </VBox>
+
+        <!-- Badges & Chips & Status -->
+        <VBox spacing="12" style="-fx-background-color: -zc-canvas; -fx-padding: 20px; -fx-background-radius: 12px;">
+            <Label text="4. Status, Badges &amp; Chips" styleClass="t-h2" />
+            <HBox spacing="20" alignment="CENTER_LEFT">
+                <HBox spacing="8" alignment="CENTER_LEFT">
+                    <Label text="StatusDots:" styleClass="t-cell" />
+                    <StatusDot fx:id="dotOnline" />
+                    <StatusDot fx:id="dotOffline" />
+                    <StatusDot fx:id="dotBusy" />
+                </HBox>
+                <HBox spacing="8" alignment="CENTER_LEFT">
+                    <Label text="Badges:" styleClass="t-cell" />
+                    <Badge fx:id="badge3" />
+                    <Badge fx:id="badge25" />
+                    <Badge fx:id="badge120" />
+                </HBox>
+                <HBox spacing="8" alignment="CENTER_LEFT">
+                    <Label text="Chips:" styleClass="t-cell" />
+                    <Chip fx:id="chipOwner" text="OWNER" />
+                    <Chip fx:id="chipAdmin" text="ADMIN" />
+                    <Chip fx:id="chipSuccess" text="ACTIVE" />
+                    <Chip fx:id="chipPending" text="PENDING" />
+                    <Chip fx:id="chipNeutral" text="MEMBER" />
+                </HBox>
+            </HBox>
+        </VBox>
+
+        <!-- Avatars -->
+        <VBox spacing="12" style="-fx-background-color: -zc-canvas; -fx-padding: 20px; -fx-background-radius: 12px;">
+            <Label text="5. Avatar Sizes (Gradient &amp; Initials)" styleClass="t-h2" />
+            <HBox spacing="24" alignment="CENTER_LEFT">
+                <VBox alignment="CENTER" spacing="6">
+                    <AvatarView fx:id="avSm" />
+                    <Label text="SM (28px)" styleClass="t-micro" />
+                </VBox>
+                <VBox alignment="CENTER" spacing="6">
+                    <AvatarView fx:id="avMd" />
+                    <Label text="MD (38px)" styleClass="t-micro" />
+                </VBox>
+                <VBox alignment="CENTER" spacing="6">
+                    <AvatarView fx:id="avRow" />
+                    <Label text="ROW (44px)" styleClass="t-micro" />
+                </VBox>
+                <VBox alignment="CENTER" spacing="6">
+                    <AvatarView fx:id="avLg" />
+                    <Label text="LG (72px)" styleClass="t-micro" />
+                </VBox>
+                <VBox alignment="CENTER" spacing="6">
+                    <AvatarView fx:id="avXl" />
+                    <Label text="XL (96px)" styleClass="t-micro" />
+                </VBox>
+            </HBox>
+        </VBox>
+
+        <!-- Day Separator & EmptyState -->
+        <VBox spacing="12" style="-fx-background-color: -zc-canvas; -fx-padding: 20px; -fx-background-radius: 12px;">
+            <Label text="6. DaySeparator &amp; EmptyState" styleClass="t-h2" />
+            <DaySeparator fx:id="daySep" text="TODAY • NOVEMBER 18, 2026" />
+            <EmptyState fx:id="emptyStateSample" />
+        </VBox>
+
+        <!-- Interactive Triggers (Toasts & Dialog) -->
+        <VBox spacing="12" style="-fx-background-color: -zc-canvas; -fx-padding: 20px; -fx-background-radius: 12px;">
+            <Label text="7. Interactive Feedback &amp; Overlays" styleClass="t-h2" />
+            <HBox spacing="12">
+                <Button fx:id="btnToastInfo" text="Show Info Toast" styleClass="btn-outline" />
+                <Button fx:id="btnToastSuccess" text="Show Success Toast" styleClass="btn-outline" />
+                <Button fx:id="btnToastError" text="Show Error Toast" styleClass="btn-outline" />
+                <Button fx:id="btnConfirmDialog" text="Open Confirm Dialog" styleClass="btn-primary" />
+            </HBox>
+        </VBox>
+    </VBox>
+</ScrollPane>

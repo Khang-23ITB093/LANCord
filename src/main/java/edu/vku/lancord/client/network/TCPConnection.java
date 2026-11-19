@@ -29,6 +29,21 @@ public class TCPConnection {
         listenThread.start();
     }
 
+    /**
+     * Như {@link #connect(String, int)} nhưng có timeout — UI không được treo khi server
+     * không phản hồi (IP sai, firewall, server chưa bật).
+     */
+    public void connect(String host, int port, int timeoutMs) throws IOException {
+        socket = new Socket();
+        socket.connect(new java.net.InetSocketAddress(host, port), timeoutMs);
+        in = new BufferedReader(new InputStreamReader(socket.getInputStream(), JsonUtil.CHARSET));
+        out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), JsonUtil.CHARSET), true);
+
+        Thread listenThread = new Thread(this::listen, "TCP-Listen");
+        listenThread.setDaemon(true);
+        listenThread.start();
+    }
+
     public void setOnMessageReceived(Consumer<Message> callback) {
         this.onMessageReceived = callback;
     }

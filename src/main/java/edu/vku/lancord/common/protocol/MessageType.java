@@ -35,5 +35,59 @@ public enum MessageType {
     CALL_REJECT,               // Receiver -> Server
     CALL_REJECTED,             // Server -> Caller
     STREAM_STOP,               // Client -> Server
-    STREAM_STOPPED             // Server -> Clients
+    STREAM_STOPPED,            // Server -> Clients
+
+    // --- Account & Profile (UI v2) ---
+    PROFILE_UPDATE,
+    PROFILE_UPDATE_RESP,
+    EMAIL_BIND_REQ,
+    EMAIL_BIND_SENT,
+    EMAIL_BIND_VERIFY,
+    PASSWORD_CHANGE_REQ,
+    PASSWORD_CHANGE_VERIFY,
+    FORGOT_PASSWORD_REQ,
+    FORGOT_PASSWORD_VERIFY,
+    AVATAR_SET,
+
+    // --- Friends & Directory (UI v2) ---
+    USER_SEARCH_REQ,
+    USER_SEARCH_RESP,
+    FRIEND_REQUEST_SEND,
+    FRIEND_REQUEST_NOTIFY,
+    FRIEND_RESPOND,
+    FRIEND_LIST_REQ,
+    FRIEND_LIST_RESP,
+
+    // --- Conversations & Unread (UI v2) ---
+    GET_CONVERSATIONS,
+    CONVERSATIONS_RESP,
+    MARK_READ,
+    READ_RECEIPT,
+    UNREAD_UPDATE,
+
+    // --- Groups, Channels & Rooms (UI v2) ---
+    GROUP_SEARCH_REQ,
+    GROUP_SEARCH_RESP,
+    GROUP_DETAIL_REQ,
+    GROUP_DETAIL_RESP,
+    GROUP_JOIN_REQ,
+    GROUP_JOIN_RESP,
+    GROUP_JOIN_REQUEST_NOTIFY,
+    GROUP_JOIN_DECISION,
+    GROUP_JOIN_DECISION_NOTIFY,
+    GROUP_MEMBERS_REQ,
+    GROUP_MEMBERS_RESP,
+    GROUP_KICK,
+    GROUP_KICK_NOTIFY,
+    GROUP_LEAVE,
+    GROUP_MEMBER_LEFT,
+    GROUP_SETTINGS_UPDATE,
+    GROUP_JOIN_REQUESTS_REQ,
+    GROUP_JOIN_REQUESTS_RESP,
+    CHANNEL_LIST_REQ,
+    CHANNEL_LIST_RESP,
+    CHANNEL_CREATE,
+    ROOM_JOIN,
+    ROOM_LEAVE,
+    ROOM_STATE
 }

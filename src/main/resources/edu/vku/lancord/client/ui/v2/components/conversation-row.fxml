@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.AvatarView?>
+<?import edu.vku.lancord.client.ui.v2.components.Badge?>
+
+<fx:root type="javafx.scene.layout.HBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         prefHeight="68" minHeight="68" maxHeight="68" alignment="CENTER_LEFT" spacing="12"
+         styleClass="conversation-row">
+
+    <!-- Active Indicator Bar (Left 3px) -->
+    <Region fx:id="activeBar" prefWidth="3" minWidth="3" maxWidth="3" prefHeight="40"
+            visible="false" style="-fx-background-color: -zc-blue; -fx-background-radius: 0 2px 2px 0;" />
+
+    <!-- Avatar with StatusDot -->
+    <AvatarView fx:id="avatarView" />
+
+    <!-- Name & Preview -->
+    <VBox alignment="CENTER_LEFT" spacing="3" HBox.hgrow="ALWAYS">
+        <Label fx:id="nameLabel" styleClass="t-body-strong" textOverrun="ELLIPSIS" maxWidth="150" />
+        <Label fx:id="previewLabel" styleClass="t-meta" textOverrun="ELLIPSIS" maxWidth="150" />
+    </VBox>
+
+    <!-- Time & Badge -->
+    <VBox alignment="CENTER_RIGHT" spacing="6" prefWidth="50">
+        <Label fx:id="timeLabel" styleClass="t-caption" />
+        <Badge fx:id="unreadBadge" />
+    </VBox>
+</fx:root>

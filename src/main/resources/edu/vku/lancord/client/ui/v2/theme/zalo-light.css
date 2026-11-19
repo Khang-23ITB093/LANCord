@@ -1,0 +1,232 @@
+/* zalo-light.css — General controls & layout styling for LANCord v2 */
+
+/* --- Base & Backgrounds --- */
+.root {
+    -fx-base: -zc-canvas;
+    -fx-background: -zc-canvas;
+    -fx-font-family: "Be Vietnam Pro", "Segoe UI", "Noto Sans", Arial, sans-serif;
+    -fx-text-fill: -zc-ink;
+}
+
+.bg-canvas {
+    -fx-background-color: -zc-canvas;
+}
+
+.bg-backdrop {
+    -fx-background-color: -zc-backdrop;
+}
+
+.bg-surface-1 {
+    -fx-background-color: -zc-surface-1;
+}
+
+.bg-surface-2 {
+    -fx-background-color: -zc-surface-2;
+}
+
+/* --- Typography Helpers --- */
+.t-display {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -zc-ink;
+}
+
+.t-h1 {
+    -fx-font-size: 24px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -zc-ink;
+}
+
+.t-h2 {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -zc-ink;
+}
+
+.t-title {
+    -fx-font-size: 17px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -zc-ink;
+}
+
+.t-body {
+    -fx-font-size: 15px;
+    -fx-font-weight: normal;
+    -fx-text-fill: -zc-ink;
+}
+
+.t-body-strong {
+    -fx-font-size: 15px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -zc-ink;
+}
+
+.t-cell {
+    -fx-font-size: 14px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -zc-ink;
+}
+
+.t-meta {
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
+    -fx-text-fill: -zc-ink-2;
+}
+
+.t-caption {
+    -fx-font-size: 11px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -zc-ink-3;
+}
+
+.t-micro {
+    -fx-font-size: 10px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -zc-ink-3;
+}
+
+/* --- Buttons --- */
+.button {
+    -fx-cursor: hand;
+    -fx-background-radius: 8px;
+    -fx-font-size: 14px;
+    -fx-font-weight: 600;
+    -fx-padding: 8px 16px;
+    -fx-alignment: CENTER;
+}
+
+.button:disabled {
+    -fx-opacity: 0.40;
+    -fx-cursor: default;
+}
+
+.btn-primary {
+    -fx-background-color: -zc-blue;
+    -fx-text-fill: -zc-ink-on-blue;
+}
+.btn-primary:hover {
+    -fx-background-color: -zc-blue-hover;
+}
+.btn-primary:pressed {
+    -fx-background-color: -zc-blue-deep;
+}
+
+.btn-soft {
+    -fx-background-color: -zc-blue-soft;
+    -fx-text-fill: -zc-blue;
+}
+.btn-soft:hover {
+    -fx-background-color: derive(-zc-blue-soft, -5%);
+}
+
+.btn-outline {
+    -fx-background-color: transparent;
+    -fx-border-color: -zc-divider;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-text-fill: -zc-ink;
+}
+.btn-outline:hover {
+    -fx-background-color: -zc-surface-1;
+}
+
+.btn-ghost {
+    -fx-background-color: transparent;
+    -fx-text-fill: -zc-ink-2;
+}
+.btn-ghost:hover {
+    -fx-background-color: -zc-surface-2;
+}
+
+.btn-danger {
+    -fx-background-color: -zc-danger;
+    -fx-text-fill: -zc-ink-on-blue;
+}
+.btn-danger:hover {
+    -fx-background-color: derive(-zc-danger, -10%);
+}
+
+.btn-send {
+    -fx-background-color: -zc-blue;
+    -fx-text-fill: -zc-ink-on-blue;
+    -fx-background-radius: 50%;
+    -fx-min-width: 36px;
+    -fx-min-height: 36px;
+    -fx-max-width: 36px;
+    -fx-max-height: 36px;
+    -fx-padding: 0;
+}
+.btn-send:hover {
+    -fx-background-color: -zc-blue-hover;
+}
+
+.icon-btn {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8px;
+    -fx-padding: 6px;
+    -fx-min-width: 32px;
+    -fx-min-height: 32px;
+    -fx-text-fill: -zc-ink-2;
+}
+.icon-btn:hover {
+    -fx-background-color: -zc-surface-2;
+    -fx-text-fill: -zc-ink;
+}
+
+/* --- Input Fields --- */
+.text-field, .password-field {
+    -fx-background-color: -zc-surface-1;
+    -fx-background-radius: 8px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1.5px;
+    -fx-padding: 8px 12px;
+    -fx-font-size: 14px;
+    -fx-text-fill: -zc-ink;
+    -fx-prompt-text-fill: -zc-ink-3;
+}
+.text-field:focused, .password-field:focused {
+    -fx-background-color: -zc-canvas;
+    -fx-border-color: -zc-blue;
+}
+.field-capsule {
+    -fx-background-radius: 19px;
+    -fx-border-radius: 19px;
+    -fx-padding: 6px 14px;
+}
+.field-error {
+    -fx-border-color: -zc-danger;
+}
+
+/* --- ScrollBar --- */
+.scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 8px;
+}
+.scroll-bar:vertical .thumb {
+    -fx-background-color: #C7CBD1;
+    -fx-background-radius: 4px;
+}
+.scroll-bar:vertical .thumb:hover {
+    -fx-background-color: #AEB3BA;
+}
+.scroll-bar:vertical .track, .scroll-bar:vertical .track-background {
+    -fx-background-color: transparent;
+}
+.scroll-bar .increment-button, .scroll-bar .decrement-button {
+    -fx-pref-height: 0px;
+    -fx-opacity: 0;
+    -fx-padding: 0;
+}
+
+/* --- Dividers --- */
+.divider-horizontal {
+    -fx-background-color: -zc-divider;
+    -fx-pref-height: 1px;
+    -fx-max-height: 1px;
+}
+.divider-vertical {
+    -fx-background-color: -zc-divider;
+    -fx-pref-width: 1px;
+    -fx-max-width: 1px;
+}

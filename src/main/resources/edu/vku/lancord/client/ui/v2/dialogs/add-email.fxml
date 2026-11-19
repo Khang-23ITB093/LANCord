@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.IconButton?>
+<?import edu.vku.lancord.client.ui.v2.components.OtpInput?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="edu.vku.lancord.client.ui.v2.dialogs.AddEmailDialogController"
+      spacing="0" style="-fx-background-color: -zc-canvas;" VBox.vgrow="ALWAYS">
+
+    <!-- Header -->
+    <HBox alignment="CENTER_LEFT" spacing="12" style="-fx-padding: 16 24; -fx-border-color: -zc-divider; -fx-border-width: 0 0 1 0;">
+        <IconButton fx:id="backBtn" />
+        <VBox spacing="2">
+            <Label text="Add or Change Email" styleClass="t-title" />
+            <Label text="Link your email address to recover your account" styleClass="t-caption" />
+        </VBox>
+    </HBox>
+
+    <VBox spacing="20" maxWidth="460">
+        <padding>
+            <Insets top="28" right="32" bottom="28" left="32" />
+        </padding>
+
+        <!-- STEP 1: Enter email -->
+        <VBox fx:id="stepEmailBox" spacing="12">
+            <Label text="Email Address *" styleClass="t-label" />
+            <TextField fx:id="emailField" promptText="name@example.com" styleClass="text-field" prefHeight="40" />
+            <Label fx:id="emailError" text="Please enter a valid email address" style="-fx-text-fill: -zc-danger; -fx-font-size: 11px;" visible="false" managed="false" />
+            <Button fx:id="sendCodeBtn" text="Send verification code" styleClass="btn-primary" />
+        </VBox>
+
+        <!-- STEP 2: Enter OTP (OtpInput) -->
+        <VBox fx:id="stepOtpBox" spacing="16" visible="false" managed="false">
+            <Label fx:id="otpInstructionLabel" text="Enter the 6-digit code sent to your email" styleClass="t-caption" />
+            <OtpInput fx:id="otpInput" />
+            <Label text="Code expires in 09:59" styleClass="t-caption, otp-expire-label" />
+            <HBox spacing="12" alignment="CENTER_RIGHT">
+                <Button fx:id="verifyBtn" text="Verify &amp; Link Email" styleClass="btn-primary" />
+            </HBox>
+        </VBox>
+
+        <HBox spacing="12" alignment="CENTER_LEFT" style="-fx-padding: 8 0 0 0;">
+            <Button fx:id="cancelBtn" text="Cancel" styleClass="btn-outline" />
+        </HBox>
+    </VBox>
+</VBox>

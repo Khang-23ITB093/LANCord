@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<fx:root type="javafx.scene.layout.VBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         prefWidth="360" prefHeight="300" spacing="8"
+         style="-fx-background-color: -zc-canvas; -fx-background-radius: 12px; -fx-border-color: -zc-divider; -fx-border-radius: 12px; -fx-border-width: 1px; -fx-padding: 12px;">
+
+    <HBox alignment="CENTER_LEFT" spacing="8">
+        <Label text="Stickers" styleClass="t-h2" style="-fx-font-size: 15px; -fx-font-weight: 700;" />
+        <Label text="· LANCord Originals" style="-fx-font-size: 12px; -fx-text-fill: -zc-ink-2;" />
+    </HBox>
+
+    <ScrollPane fitToWidth="true" VBox.vgrow="ALWAYS" style="-fx-background-color: transparent; -fx-padding: 0;">
+        <FlowPane fx:id="stickerGrid" hgap="10" vgap="10" style="-fx-background-color: transparent; -fx-padding: 4px;" />
+    </ScrollPane>
+</fx:root>

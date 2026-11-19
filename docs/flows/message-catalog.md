@@ -1,5 +1,6 @@
 # Catalog 35 `MessageType`
 
+> **Cập nhật 2026-11-18:** UI v2 thêm **46 type** (tổng **81**). Bảng dưới chỉ mô tả 35 type v1; xem mục cuối file "UI v2 — 46 type mới".
 > Nguồn: `common/protocol/MessageType.java`. Đối chiếu code ngày **2026-11-04** @ `669ea06`.
 > Cột "Xử lý tại" là **case/thân hàm thật** trong `ClientHandler.handleMessage` hoặc `MainController.handleMessage`.
 > Kiểm không lệch: số dòng bảng phải bằng số hằng của enum —
@@ -45,6 +46,49 @@
 | 33 | `GET_FILES_IN_CONTEXT` | C→S | `MainController` | `ClientHandler.handleGetFilesInContext` | OK |
 | 34 | `FILES_IN_CONTEXT_RESP` | S→C | `ClientHandler.handleGetFilesInContext` | `MainController.handleMessage` | OK |
 | 35 | `ERROR` | S→C | `ClientHandler` (6 chỗ) | `LoginController` **chỉ lúc login** | ⚠️ BỎ QUA sau login |
+| 36 | `PROFILE_UPDATE` | C→S | `NetworkBackend.updateProfile` | `AccountHandler.handleProfileUpdate` | OK (UI v2) |
+| 37 | `PROFILE_UPDATE_RESP` | S→C | `AccountHandler.handleProfileUpdate` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 38 | `EMAIL_BIND_REQ` | C→S | `NetworkBackend.requestEmailBind` | `AccountHandler.handleEmailBindReq` | OK (UI v2) |
+| 39 | `EMAIL_BIND_SENT` | S→C | `AccountHandler.handleEmailBindReq` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 40 | `EMAIL_BIND_VERIFY` | C→S | `NetworkBackend.verifyEmailBind` | `AccountHandler.handleEmailBindVerify` | OK (UI v2) |
+| 41 | `PASSWORD_CHANGE_REQ` | C→S | `NetworkBackend.requestPasswordChange` | `AccountHandler.handlePasswordChangeReq` | OK (UI v2) |
+| 42 | `PASSWORD_CHANGE_VERIFY` | C→S | `NetworkBackend.changePassword` | `AccountHandler.handlePasswordChangeVerify` | OK (UI v2) |
+| 43 | `FORGOT_PASSWORD_REQ` | C→S | `NetworkBackend.requestPasswordReset` | `AccountHandler.handleForgotPasswordReq` | OK (UI v2) |
+| 44 | `FORGOT_PASSWORD_VERIFY` | C→S | `NetworkBackend.verifyPasswordReset` | `AccountHandler.handleForgotPasswordVerify` | OK (UI v2) |
+| 45 | `AVATAR_SET` | C→S | `NetworkBackend.updateAvatar` | `AccountHandler.handleAvatarSet` | OK (UI v2) |
+| 46 | `USER_SEARCH_REQ` | C→S | `NetworkBackend.searchUsers` | `FriendHandler.handleUserSearch` | OK (UI v2) |
+| 47 | `USER_SEARCH_RESP` | S→C | `FriendHandler.handleUserSearch` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 48 | `FRIEND_REQUEST_SEND` | C→S | `NetworkBackend.sendFriendRequest` | `FriendHandler.handleFriendRequestSend` | OK (UI v2) |
+| 49 | `FRIEND_REQUEST_NOTIFY` | S→C | `FriendHandler.handleFriendRequestSend` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 50 | `FRIEND_RESPOND` | C→S | `NetworkBackend.respondFriendRequest` | `FriendHandler.handleFriendRespond` | OK (UI v2) |
+| 51 | `FRIEND_LIST_REQ` | C→S | `NetworkBackend.listFriends` | `FriendHandler.handleFriendList` | OK (UI v2) |
+| 52 | `FRIEND_LIST_RESP` | S→C | `FriendHandler.handleFriendList` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 53 | `GET_CONVERSATIONS` | C→S | `NetworkBackend.loadConversations` | `ConversationHandler.handleGetConversations` | OK (UI v2) |
+| 54 | `CONVERSATIONS_RESP` | S→C | `ConversationHandler.handleGetConversations` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 55 | `MARK_READ` | C→S | `NetworkBackend.markRead` | `ConversationHandler.handleMarkRead` | OK (UI v2) |
+| 56 | `READ_RECEIPT` | S→C | `ConversationHandler.handleMarkRead` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 57 | `UNREAD_UPDATE` | S→C | `ConversationHandler.broadcastUnread` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 58 | `GROUP_SEARCH_REQ` | C→S | `NetworkBackend.searchGroups` | `GroupHandler.handleGroupSearch` | OK (UI v2) |
+| 59 | `GROUP_SEARCH_RESP` | S→C | `GroupHandler.handleGroupSearch` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 60 | `GROUP_DETAIL_REQ` | C→S | `NetworkBackend.loadGroupDetail` | `GroupHandler.handleGroupDetail` | OK (UI v2) |
+| 61 | `GROUP_DETAIL_RESP` | S→C | `GroupHandler.handleGroupDetail` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 62 | `GROUP_JOIN_REQ` | C→S | `NetworkBackend.joinGroup` | `GroupHandler.handleGroupJoin` | OK (UI v2) |
+| 63 | `GROUP_JOIN_RESP` | S→C | `GroupHandler.handleGroupJoin` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 64 | `GROUP_JOIN_REQUEST_NOTIFY` | S→C | `GroupHandler.handleGroupJoin` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 65 | `GROUP_JOIN_DECISION` | C→S | `NetworkBackend.decideGroupJoin` | `GroupHandler.handleGroupJoinDecision` | OK (UI v2) |
+| 66 | `GROUP_JOIN_DECISION_NOTIFY` | S→C | `GroupHandler.handleGroupJoinDecision` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 67 | `GROUP_MEMBERS_REQ` | C→S | `NetworkBackend.loadGroupMembers` | `GroupHandler.handleGroupMembers` | OK (UI v2) |
+| 68 | `GROUP_MEMBERS_RESP` | S→C | `GroupHandler.handleGroupMembers` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 69 | `GROUP_KICK` | C→S | `NetworkBackend.kickMember` | `GroupHandler.handleGroupKick` | OK (UI v2) |
+| 70 | `GROUP_KICK_NOTIFY` | S→C | `GroupHandler.handleGroupKick` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 71 | `GROUP_LEAVE` | C→S | `NetworkBackend.leaveGroup` | `GroupHandler.handleGroupLeave` | OK (UI v2) |
+| 72 | `GROUP_MEMBER_LEFT` | S→C | `GroupHandler.handleGroupLeave` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 73 | `GROUP_SETTINGS_UPDATE` | C→S | `NetworkBackend.updateGroupSettings` | `GroupHandler.handleGroupSettingsUpdate` | OK (UI v2) |
+| 74 | `CHANNEL_LIST_REQ` | C→S | `NetworkBackend.listChannels` | `GroupHandler.handleChannelList` | OK (UI v2) |
+| 75 | `CHANNEL_LIST_RESP` | S→C | `GroupHandler.handleChannelList` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
+| 76 | `ROOM_JOIN` | C→S | `NetworkBackend.joinRoom` | `GroupHandler.handleRoomJoin` | OK (UI v2) |
+| 77 | `ROOM_LEAVE` | C→S | `NetworkBackend.leaveRoom` | `GroupHandler.handleRoomLeave` | OK (UI v2) |
+| 78 | `ROOM_STATE` | S→C | `GroupHandler.broadcastRoomState` | `NetworkBackend.onMessageReceived` | OK (UI v2) |
 
 ## Đã biết là sai / cần xử lý
 
@@ -57,3 +101,26 @@
 ## Đối chiếu tài liệu cũ
 
 `SYSTEM_ARCHITECTURE.md` còn 4 chỗ lệch code: số lượng type ghi "28" (#13, #76), "1 thread/client nên không block client khác" (#121 — sai vì broadcast ghi socket blocking trong `synchronized`), "DM có IP multicast riêng" (#432 — sai, dùng `callerId`), chữ ký constructor UDP thiếu tham số `localInterface` (#283–285). `UDP_P2P_FLOW.md` ghi chunk "60KB" (#41) trong khi code thật là 1388 B.
+
+---
+
+## UI v2 — 46 type mới (2026-11-18, ADR #28)
+
+Enum hiện có **81** hằng. Kiểm nhanh:
+
+```powershell
+(Select-String -Path src\main\java\edu\vku\lancord\common\protocol\MessageType.java -Pattern '^\s+[A-Z][A-Z0-9_]+').Count   # = 81
+```
+
+| Nhóm | Số type | Xử lý tại server | Ghi chú |
+|---|---:|---|---|
+| Account | 10 | `AccountHandler` (`PROFILE_UPDATE`, `EMAIL_BIND_*`, `PASSWORD_CHANGE_*`, `FORGOT_PASSWORD_*`, `AVATAR_SET`, `PROFILE_UPDATE_RESP`) | OTP 6 số, hết hạn 10 phút, tối đa 5 lần; email qua `MailService` |
+| Friends & Directory | 7 | `FriendHandler` | `USER_SEARCH_*`, `FRIEND_REQUEST_SEND/NOTIFY`, `FRIEND_RESPOND`, `FRIEND_LIST_*` |
+| Conversations & Unread | 5 | `ConversationHandler` | `GET_CONVERSATIONS`, `CONVERSATIONS_RESP`, `MARK_READ`, `READ_RECEIPT`, `UNREAD_UPDATE` |
+| Groups & Channels | 19 | `GroupHandler` | Gồm 3 type mới thêm khi vá UI: **`GROUP_JOIN_REQUESTS_REQ/RESP`**, **`CHANNEL_CREATE`** |
+| Rooms & Media | 3 | `GroupHandler` + `ServerManager` | `ROOM_JOIN`, `ROOM_LEAVE`, `ROOM_STATE` (payload lồng `roomState`) |
+| Chat v2 (mở rộng) | 2 | `ClientHandler.handleChatMessage` | `SEND_DM`/`SEND_GROUP_MSG` nhận thêm `kind` (`TEXT`/`STICKER`) |
+
+**Sửa lỗi tương thích:** `GET_CHAT_HISTORY` giờ đọc `contextId` **hoặc** `receiverId`. Trước 2026-11-18, client v2 gửi `receiverId` nhưng server đọc `contextId` → NPE → trả `ERROR "Internal server error"` khiến lịch sử chat không tải được.
+
+**Client tương ứng:** `ui/v2/net/NetworkBackend` (request–response + `EventSubscription`) và `ui/v2/net/BackendMessageRouter` (dispatch response/push). Type v1 giữ nguyên tên và nghĩa.

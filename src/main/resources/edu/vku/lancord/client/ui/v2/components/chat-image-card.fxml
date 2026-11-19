@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<fx:root type="javafx.scene.layout.StackPane" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         prefWidth="220" prefHeight="160" maxWidth="260" maxHeight="180"
+         style="-fx-background-color: -zc-surface-1; -fx-background-radius: 12px; -fx-border-color: -zc-divider; -fx-border-radius: 12px; -fx-border-width: 1px; -fx-cursor: hand;">
+
+    <ImageView fx:id="imageView" fitWidth="220" fitHeight="160" preserveRatio="true" smooth="true" />
+    <VBox fx:id="placeholderBox" alignment="CENTER" spacing="6">
+        <StackPane fx:id="imageIconHost" />
+        <Label fx:id="imageNameLabel" text="Image attachment" style="-fx-font-size: 11px; -fx-text-fill: -zc-ink-2;" />
+    </VBox>
+</fx:root>

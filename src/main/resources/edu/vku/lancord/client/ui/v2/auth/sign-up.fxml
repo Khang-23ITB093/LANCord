@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Hyperlink?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="edu.vku.lancord.client.ui.v2.auth.SignUpController"
+      spacing="16" prefWidth="380" maxWidth="380"
+      style="-fx-background-color: -zc-canvas; -fx-background-radius: 12px; -fx-padding: 28px; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.08), 16, 0, 0, 4);">
+
+    <!-- Header -->
+    <VBox spacing="4">
+        <Label text="Create your account" styleClass="t-h1" />
+        <Label text="Join the LAN workspace" styleClass="t-meta" />
+    </VBox>
+
+    <!-- Error message banner -->
+    <Label fx:id="formError" visible="false" managed="false" wrapText="true"
+           style="-fx-text-fill: -zc-danger; -fx-font-size: 13px;" />
+
+    <!-- Username -->
+    <VBox spacing="6">
+        <Label text="Username" styleClass="t-cell" />
+        <TextField fx:id="usernameField" promptText="At least 3 characters..." prefHeight="40" />
+    </VBox>
+
+    <!-- Display Name -->
+    <VBox spacing="6">
+        <Label text="Display name (optional)" styleClass="t-cell" />
+        <TextField fx:id="displayNameField" promptText="Your visible name..." prefHeight="40" />
+    </VBox>
+
+    <!-- Password -->
+    <VBox spacing="6">
+        <Label text="Password" styleClass="t-cell" />
+        <PasswordField fx:id="passwordField" promptText="At least 6 characters..." prefHeight="40" />
+    </VBox>
+
+    <!-- Confirm Password -->
+    <VBox spacing="6">
+        <Label text="Confirm password" styleClass="t-cell" />
+        <PasswordField fx:id="confirmField" promptText="Re-enter password..." prefHeight="40" />
+    </VBox>
+
+    <!-- LAN Rules Checkbox -->
+    <CheckBox fx:id="rulesCheck" text="I agree to the LAN rules" styleClass="t-meta" />
+
+    <!-- Create Button -->
+    <Button fx:id="createBtn" text="Create account" maxWidth="Infinity" prefHeight="44" styleClass="btn-primary" disable="true" />
+
+    <!-- Back to Sign in link -->
+    <HBox alignment="CENTER" spacing="4">
+        <Label text="Already have one?" styleClass="t-meta" />
+        <Hyperlink fx:id="signInLink" text="Sign in" styleClass="t-meta" />
+    </HBox>
+</VBox>

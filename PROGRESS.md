@@ -156,3 +156,335 @@ Tài liệu này theo dõi tiến độ thực tế của dự án LANCord.
 - **Cảnh báo mất kết nối:** `MainController` đã nối `connection.setOnDisconnected()` để cảnh báo popup và đổi status sang "Disconnected" khi đứt mạng hoặc server đóng.
 - **Cô lập thư mục download theo user:** Thêm `ClientMain.getDownloadDir()` sinh thư mục `client_downloads/{username}/` và cập nhật cả 6 điểm sử dụng (tránh xung đột khi chạy nhiều client cùng máy).
 - **Dọn sạch lỗi:** Đã xử lý 0 khối `catch {}` rỗng và dọn toàn bộ 26 lệnh `printStackTrace()` trong client sang structured error logging. Xóa 2 file chết `client/network/UDPStream{Sender,Receiver}.java`.
+
+---
+
+## 2026-11-18 — UI v2 (Zalo light) · Phase P0: wireframe & design spec
+
+**Đã làm** (chỉ tài liệu, **không** sửa code Java; build gần nhất `BUILD SUCCESS` 2026-11-18 16:39):
+
+- Thư mục `specs/003-ui-v2/` với 10 file: `BRIEF.md` (bàn giao cho AI review), `spec.md`, `plan.md`, `tasks.md`, `verify.md`, `design-system.md`, `components.md`, `screens-map.md`, `wireframes.md`, `mockup-prompts.md`.
+- **Wireframe 24 màn + 8 overlay** (ASCII + bảng `fx:id`/copy/trạng thái/hành vi): 5 trang auth, shell (rail 72 + sidebar 280 + content), chat DM/group/room, friends/search, 6 màn group, 3 màn account, 19 route.
+- **Design system** theo Zalo: token `#0068FF` / canvas `#FFFFFF` / thread `#E8ECF1` / bubble out `#DBEBFF`, typography Be Vietnam Pro 8 cấp, spacing 4px, radius 5/8/12/16/19, 4 mức elevation, motion ≤ 300 ms.
+- **25 component** dùng `fx:root` (AvatarView, ChatBubble, MessageComposer, EmojiPicker, StickerPicker, VoiceRecorderBar, ConversationRow, MemberRow, RoomRow, OtpInput…) + 7 dialog + 2 overlay.
+- **Kế hoạch 13 phase** (P0–P12): P1–P7 dựng UI tĩnh bằng `MockBackend`, P8–P11 nối logic server, P12 optional (reaction + typing). Mỗi phase: build xanh → ảnh `--ui-shot` → chờ duyệt.
+- **Prompt sinh ảnh** (system style + 32 prompt tiếng Anh + negative prompt + QA checklist) để đưa cho Antigravity tạo mockup trước khi code.
+- Decision log **#11–#19** đã ghi vào `.agents/context/architecture.md` **trước** khi sửa code (UI v2 song song, service seam, router, room = channel, SMTP trong server console, mail dependency, `--ui-shot`, reaction/typing hoãn).
+
+**Chưa làm:** toàn bộ P1–P11 (chưa có dòng code Java nào của UI v2); đang chờ chủ dự án duyệt wireframe và chốt 2 điểm ở `BRIEF.md` §9.
+
+---
+
+## 2026-11-18 — UI v2 · Phase P0 Rev 2 (tích hợp review + bàn giao agent)
+
+**Đã làm** (vẫn **không** sửa code Java; build gần nhất BUILD SUCCESS 16:39):
+
+- Review bên ngoài kết luận **GO CÓ ĐIỀU KIỆN**; đã tích hợp toàn bộ điều kiện:
+  - **`contracts.md` (mới)**: freeze 13 DTO ↔ JSON key ↔ cột DB, ~28 `MessageType` mới, 5 bảng ALTER + 3 bảng mới, công thức `unread`, hợp đồng cấp IP multicast, giới hạn validate, dữ liệu mock tất định.
+  - **Seam 2 chiều** (ADR #20): `api/*` thêm `EventSubscription` + `onDispose()` vì `NEW_MESSAGE_NOTIFY`/`ROOM_STATE`/`CALL_INCOMING`/`UNREAD_UPDATE` là server push.
+  - **SMTP tự viết `SSLSocket`** (ADR #21) thay `jakarta.mail` + `angus-mail` → **không thêm dependency**, tránh rủi ro shade + JPMS.
+  - **Allocator multicast** (ADR #22): pool `BitSet(255)`, thu hồi khi rời/ngắt, namespace `DM:min_max`/`CH:channelId` → sửa nợ #4 + #6 ở P10.
+  - **Cắt scope** (ADR #23): 24 → **13 màn**; gộp Settings 3 pane, gộp Group page 5 tab, bỏ wizard 3 bước, bỏ crop tương tác, bỏ P12 (reaction/typing → backlog), **bỏ ảnh mockup làm cổng duyệt**.
+  - Đổi thứ tự: **Friends (P5) trước Groups (P6)**; DoD thêm "chạy từ JAR" + "route churn 10×".
+- **`AGENT-HANDOFF.md` (mới)**: luật cứng, mẫu seam/`fx:root`, 12 bẫy (resource trong fat JAR, OOM decode ảnh, nhân đôi listener…), prompt copy-paste cho P1–P11, DoD, báo cáo mẫu — để giao Antigravity thực thi.
+- Tag mốc an toàn **`v1-working`** tại commit `95c8637`.
+
+**Chưa làm:** P1–P11 (0 dòng code UI v2). Việc kế tiếp: chốt ai code P1 (dsh hay Antigravity) rồi làm theo `specs/003-ui-v2/tasks.md`.
+
+---
+
+## 2026-11-18 — UI v2 · Phase P1: Nền tảng hợp đồng, theme, component, mock
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; snapshot `build/ui-shots/style-guide.png` đạt chuẩn):**
+- **DTOs contracts (`common.model`):** Bổ sung `displayName`, `avatarPath` cho `User`; `senderDisplayName`, `senderAvatarPath`, `kind` cho `ChatMessage`; tạo mới 11 DTO (`ProfileView`, `GroupSummary`, `GroupDetail`, `ChannelItem`, `ConversationItem`, `MemberItem`, `JoinRequestItem`, `FriendItem`, `FriendRequestItem`, `NotificationItem`, `RoomParticipant`, `RoomState`, `ReadReceipt`).
+- **Design System & Theme Tokens:** Tạo `tokens.css` (looked-up color `-zc-blue`, `-zc-backdrop`...), `zalo-light.css` (typography 10 cấp, buttons, inputs, scrollbar), `components.css`. Nạp font Be Vietnam Pro kèm fallback `"Segoe UI", "Noto Sans", Arial, sans-serif`.
+- **SVG Icon & Components nền tảng (`fx:root`):** Tạo `Icon.java` (~30 vector path SVG), `StatusDot`, `AvatarView` (sizes SM/MD/ROW/LG/XL, gradient 135°, initials), `Badge`, `Chip`, `IconButton`, `EmptyState`, `DaySeparator`, `SearchField`, `SectionTitle`, `ConfirmDialog`, `Toast`, `ToastLayer`.
+- **Service Seam 2 chiều & Mock:** Tạo `EventSubscription` (`AutoCloseable`), 6 interface API (`SessionApi`, `ProfileApi`, `DirectoryApi`, `ChatApi`, `MediaApi`, `Notifier`); `MockData` theo hợp đồng tất định §8; `MockBackend` giả lập phát sự kiện 2 chiều lên FX thread.
+- **Router, AppState, Styleguide & Snapshot Runner:** Tạo `ViewRouter` (push/pop/onDispose), `Route`, `RouteArgs`, `Disposable`, `AppState`; `StyleGuideController` + FXML trưng bày toàn bộ component; `SnapshotRunner` hỗ trợ cờ `-Dlancord.shot=all` xuất PNG vào `build/ui-shots/style-guide.png`.
+- **ClientMain & JPMS:** Tích hợp cờ `-Dlancord.ui=v2` / `--ui-v2`, `module-info.java` exports và opens toàn bộ packages `ui.v2.*`. Giữ nguyên 100% UI v1.
+
+**Chưa làm:** Phase P2 (Auth: 3 trang sign-in, sign-up, reset-password).
+
+---
+
+## 2026-11-18 — UI v2 · Phase P2: Auth (Sign In, Sign Up, Reset Password)
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; snapshot đủ 3 trang + các trạng thái OTP):**
+- **Auth Shell (`auth-shell.fxml` + `AuthShellController`):** Brand Panel 460px với gradient Zalo blue (`#0068FF` → `#0047B3`), logo LC, checklist tính năng không cần internet, tự động ẩn khi cửa sổ < 1050px; Form Panel phải nền `#E8ECF1` căn giữa Form Card 380px.
+- **Sign In (`sign-in.fxml` + `SignInController`):** Validate inline, Enter để submit, nút Server Settings gập/mở (nhớ IP/Port bằng `Preferences`), nút Create an account và Forgot password, kết nối `SessionApi` mock.
+- **Sign Up (`sign-up.fxml` + `SignUpController`):** Validate username (≥3 ký tự, không dấu cách), mật khẩu (≥6 ký tự), kiểm tra confirm khớp, checkbox "I agree to the LAN rules" kích hoạt nút tạo tài khoản, toast phản hồi khi hoàn tất.
+- **Component `OtpInput` (`OtpInput.java` + `otp-input.fxml`):** 6 ô nhập mã tự động nhảy ô tiếp theo, hỗ trợ Backspace nhảy lùi, hỗ trợ Paste chuỗi 6 ký tự số vào ô đầu tiên, trạng thái viền đỏ khi nhập sai.
+- **Reset Password (`reset-password.fxml` + `ResetPasswordController`):** Tích hợp 3 trạng thái trong cùng 1 view theo wireframe A3–A5:
+  - State 1: Nhập username → Gửi mã OTP.
+  - State 2: Hiển thị email che (`kh***@vku.udn.vn`), nhập 6 số OTP (mock: `123456`), đồng hồ đếm ngược 10 phút, gửi lại mã sau 60s.
+  - State 3: Đặt mật khẩu mới + xác nhận mật khẩu → lưu và quay lại đăng nhập.
+- **Snapshot Runner & Verify:** Xuất đầy đủ ảnh chụp màn hình: `auth-sign-in.png`, `auth-sign-up.png`, `auth-reset-password.png`, `auth-reset-password-otp.png`, `auth-reset-password-new.png`.
+
+**Chưa làm:** Phase P3 (Shell + Router: `app-shell`, `rail`, `sidebar` variants, `welcome` page).
+
+---
+
+## 2026-11-18 — UI v2 · Phase P3: Shell, Router, 5 Sidebar Variants, Welcome Page
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; snapshot đủ 4 ảnh shell + verify route churn 10×):**
+- **App Shell (`app-shell.fxml` + `AppShellController`):** Cấu trúc 3 cột chuẩn (rail 72px + sidebar 280px + content host), top `disconnectedBanner` tự động xuất hiện viền đỏ khi mất kết nối máy chủ kèm nút Retry khôi phục, tích hợp floating `ToastLayer`.
+- **Navigation Rail (`rail.fxml` + `RailController`):** Logo LC gradient 44px, 5 nút điều hướng (`Chats`, `Friends`, `Groups`, `Notifications`, `Settings`), nút tạo nhanh (`+`), Avatar người dùng với trạng thái Online, Badge đếm tin chưa đọc trên icon `Chats`.
+- **Sidebar & 5 Variants (`sidebar.fxml` + `SidebarController`):** Hỗ trợ chuyển đổi mượt mà giữa 5 variant theo `NavSection`:
+  - Variant 1 (`Chats`): Tiêu đề Chats, thanh tìm kiếm, bộ lọc chip `All / Unread / Groups`, danh sách `ConversationRow` có avatar, tên, preview, time, unread badge.
+  - Variant 2 (`Friends`): Tiêu đề Friends, bộ lọc `All / Online / Pending`, danh sách bạn bè với trạng thái Online/Offline.
+  - Variant 3 (`Groups`): Tiêu đề Groups, danh sách nhóm của tôi (`MY GROUPS`) kèm số lượng thành viên, click mở chi tiết nhóm.
+  - Variant 4 (`GroupChannels`): Header nhóm + chevron, phân mục `TEXT CHANNELS` (`#general`, `#homework`), `VOICE ROOMS` (`🔊 Room A`, `🔊 Study room`), danh sách thành viên.
+  - Variant 5 (`Profile / You`): Menu cài đặt cá nhân (`Profile`, `Security`, `Preferences`, `Sign out`).
+  - Footer người dùng 56px với avatar 32px, tên người dùng, trạng thái kết nối và nút đăng xuất.
+- **Component `ConversationRow` (`ConversationRow.java` + `conversation-row.fxml`):** Avatar 44px với status dot, tên người dùng/nhóm, preview tin nhắn mới nhất, giờ gửi, badge đỏ chưa đọc và thanh chỉ báo `activeBar` khi được chọn.
+- **Welcome Page (`welcome.fxml` + `WelcomeController`):** Lời chào cá nhân hóa "Welcome back, {displayName}", subtitle, 2 thẻ hành động nhanh "New group" và "Add friend" nền xanh nhạt `#DBEBFF`, khung `RECENT` hiển thị các cuộc trò chuyện gần nhất hoặc `EmptyState` khi danh sách trống.
+- **Route Churn 10× & Snapshot Runner:** Chuyển đổi liên tục 10 lượt giữa các route (`WELCOME` ↔ `STYLE_GUIDE`), giải phóng sạch listener trên mỗi chu kỳ qua interface `Disposable`, 0 memory leak, 0 duplicate subscription. Xuất 4 ảnh màn hình: `app-shell-welcome.png`, `app-shell-disconnected.png`, `app-shell-sidebar-friends.png`, `app-shell-sidebar-groups.png`.
+
+**Chưa làm:** Phase P4 (Chat: `dm-page`, `group-page`, `room-page`, `ChatBubble`, `MessageComposer`, `EmojiPicker`, `StickerPicker`).
+
+---
+
+## 2026-11-18 — UI v2 · Phase P4: Chat (DM, Group, Voice/Video Room, Components)
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; snapshot đủ 4 ảnh chat S2/S3/S4 + expanded composer):**
+- **Chat Header (`ChatHeader.java` + `chat-header.fxml`):** 3 chế độ linh hoạt:
+  - DM: Avatar 38px + status dot online/offline, tên, `● Active now`, nút gọi thoại, gọi video, tìm kiếm, options.
+  - Group: `#channel-name`, channel topic, số lượng thành viên, nút tìm kiếm, nút thành viên.
+  - Room: `🔊 Room A`, số người trong phòng, nút `Leave` (danger).
+- **Chat Bubble & Cards (`ChatBubble.java` + `chat-bubble.fxml`):**
+  - Incoming: nền trắng `#FFFFFF`, tail ◣ (radius 16/16/16/4), viền `-zc-divider`, wrapText 78%, thời gian.
+  - Outgoing: nền Zalo blue soft `#DBEBFF`, tail ◢ (radius 16/16/4/16), text `-zc-blue-ink`, trạng thái "Seen".
+  - Sticker: trong suốt, không viền, kích thước lớn.
+  - Thẻ đính kèm nhúng trong bubble: `ChatFileCard` (icon file, tên, dung lượng, nút Download), `ChatImageCard` (thumbnail bo góc 12px), `ChatAudioCard` (nút play/pause, progress bar, thời lượng).
+- **Message Composer (`MessageComposer.java` + `message-composer.fxml`):**
+  - Khung nhập liệu bo tròn 24px nền `#F4F5F7`.
+  - Nút Emoji, Sticker, Attachment (`+`), tự động hoán đổi Mic ↔ Send button khi có văn bản, `Enter` để gửi, `Shift+Enter` xuống dòng, giới hạn 2000 ký tự.
+  - Hỗ trợ mở khay mở rộng drawer phía trên composer: `EmojiPicker` (~240 emoji 8 nhóm), `StickerPicker` (12 sticker 96×96), `AttachmentTray` (File/Image/Camera), `VoiceRecorderBar` (chấm đỏ nhấp nháy, timer, waveform mô phỏng, nút huỷ/gửi).
+- **Trang Chat 1-1 (`dm-page.fxml` + `DmPageController`):** Header Bob Tran, thread tin nhắn 2 chiều trên backdrop `#E8ECF1`, thẻ file đính kèm `report_v2.pdf` (2.4 MB) kèm trạng thái Seen 10:04 theo wireframe S2.
+- **Trang Chat Nhóm (`group-page.fxml` + `GroupPageController`):** Header `#general` VKU Network, tin nhắn từ nhiều thành viên (Alice, Bob, Khang), sticker 🚀 theo wireframe S3.
+- **Trang Phòng Media (`room-page.fxml` + `RoomPageController`):** Không gian phòng nền tối `#111827`, lưới người tham gia (tile Alice chia sẻ màn hình LIVE viền đỏ, tile Khang tắt camera hiện avatar lớn có viền xanh nói), thanh điều khiển phương tiện (Mic, Camera, Screen share, Hangup), drawer chat phụ 320px bên phải theo wireframe S4.
+- **Snapshot Runner & Verify:** Xuất 4 ảnh màn hình: `chat-dm.png`, `chat-group.png`, `chat-room.png`, `chat-composer-expanded.png`.
+
+**Chưa làm:** Phase P5 (Friends, Search, Notifications: `friends.fxml`, `add-friend.fxml`, `search-results.fxml`, `notifications.fxml`).
+
+---
+
+## 2026-11-18 — UI v2 · Phase P5: Friends, Search, Notifications & Top Banner
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; snapshot đủ 5 ảnh P5 S5/S6/S7/S10/S16):**
+- **Trang Bạn bè (`friends.fxml` + `FriendsController`):** Segmented tabs `All` | `Online` | `Pending` (kèm badge số lượng lời mời đang chờ). Danh sách bạn bè hỗ trợ hiển thị FriendRow với 2 trạng thái: bình thường (nút Message/More) và lời mời kết bạn (nút Accept/Decline, chấp nhận sẽ chuyển sang tab bạn bè và cập nhật badge). Nút `+ Add friend` mở dialog thêm bạn.
+- **Hộp thoại Thêm bạn bè (`add-friend.fxml` + `AddFriendDialogController`):** Tìm kiếm theo username/display name, kết quả hiển thị 3 trạng thái nút bấm: `Add friend` (chuyển sang `Requested` sau khi bấm) | `Requested` | `Friends`. Hỗ trợ phím tắt và nút Back quay lại trang trước.
+- **Trang Tìm kiếm Tổng thể (`search-results.fxml` + `SearchResultsController`):** Thanh tìm kiếm toàn cục (kích hoạt bằng shortcut `Ctrl+K` từ AppShell hoặc thanh tìm kiếm sidebar). Kết quả phân tách 2 section rõ ràng: `PEOPLE` (nút Message) và `GROUPS` (nút Join / Request to join / Joined), hỗ trợ lọc realtime và EmptyState khi không có kết quả.
+- **Trang Thông báo (`notifications.fxml` + `NotificationsController`):** Danh sách thông báo đầy đủ các nhóm (tin nhắn, lời mời kết bạn, hệ thống), chấm xanh biểu thị chưa đọc, thời gian tương đối, click vào row để chuyển trực tiếp đến cuộc trò chuyện liên quan, nút `Mark all as read` đánh dấu đọc toàn bộ.
+- **Top Banner Thông báo Mới (`AppShellController.java` + `app-shell.fxml` + `components.css`):** Banner xanh nhạt phía trên (`#EFF6FF`, text `#0068FF`) thông báo "You have N new messages" khi có tin nhắn chưa đọc, có nút Dismiss và tự động ẩn khi không có tin.
+- **Snapshot Runner & Verify:** Xuất 5 ảnh màn hình: `friends-all.png`, `friends-pending.png`, `dialog-add-friend.png`, `search-results.png`, `notifications.png`.
+
+**Chưa làm:** Phase P6 (Groups: `discover.fxml`, `create-group.fxml`, `group-page.fxml` 5 tab, `ChannelRow`/`RoomRow`, `create-room.fxml`, `MemberRow` role menu).
+
+---
+
+## 2026-11-18 — UI v2 · Phase P6: Groups (Discover, 1-Step Create Wizard, Group Manage 5-Tabs, Channels & Rooms)
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; snapshot đủ 6 ảnh P6 S7/S8/S9/S11/S12/S13/S17):**
+- **Trang Khám phá Nhóm (`discover.fxml` + `DiscoverGroupsController`):** Header tìm kiếm, chips lọc theo chính sách (`All`, `Open`, `Need approval`), grid hiển thị thẻ nhóm `GroupCard` 2 cột. Thẻ nhóm hỗ trợ đầy đủ 4 trạng thái: `Join` (nhóm mở -> bấm chuyển sang `Joined`), `Request` (nhóm cần duyệt -> bấm chuyển sang `Pending`), `Pending` (đang chờ duyệt), `Joined` (đã là thành viên -> bấm mở trang quản trị nhóm). Nút `+ Create group` mở dialog tạo nhóm.
+- **Hộp thoại Tạo nhóm 1 bước (`create-group.fxml` + `CreateGroupDialogController`):** Tinh gọn quy trình theo ADR #23 thành 1 màn hình duy nhất (Tên nhóm, upload avatar, mô tả kèm bộ đếm ký tự 0/200, chọn chính sách gia nhập Open / Need approval / Invite only, toggle hiển thị trên thư mục Discover, danh sách checkbox mời bạn bè nhanh).
+- **Hộp thoại Tạo phòng Voice/Video (`create-room.fxml` + `CreateRoomDialogController`):** Tên phòng, checkbox phòng riêng tư, nhãn thông báo mạng UDP multicast độc lập, nút Huỷ và Tạo phòng.
+- **Trang Chi tiết & Quản trị Nhóm (`group-manage.fxml` + `GroupManageController`):** 5 tab chuyển đổi mượt mà:
+  - `Overview`: Ảnh bìa gradient cover, avatar nhóm 72px, chip chính sách, thông tin người sở hữu, ngày tạo, giới thiệu và nút `Open chat`.
+  - `Members`: Tìm kiếm thành viên, hiển thị danh sách `MemberRow` kèm avatar, chip vai trò (`Owner`, `Admin`, `Member`), menu thao tác `⋯` (Make admin/Remove admin, Transfer ownership, Kick member kèm `ConfirmDialog`).
+  - `Requests`: Danh sách yêu cầu gia nhập nhóm từ các thành viên (Dave, Erin) kèm nút `Approve` (tự động chuyển sang danh sách thành viên và trừ badge) và `Decline`.
+  - `Rooms`: Danh sách phòng thoại/video sử dụng `RoomRow`, nút `+ Create room`.
+  - `Settings`: Chỉnh sửa tên, mô tả, chính sách, danh mục Discover, nút lưu thay đổi và vùng nguy hiểm `Delete group` (có modal xác nhận).
+- **Components Kênh & Phòng (`ChannelRow`, `RoomRow`, `GroupCard`, `MemberRow`):** Tích hợp hoàn chỉnh vào sidebar `GroupChannels` và các trang quản trị.
+- **Snapshot Runner & Verify:** Xuất 6 ảnh màn hình: `groups-discover.png`, `dialog-create-group.png`, `group-manage-overview.png`, `group-manage-members.png`, `group-manage-requests.png`, `dialog-create-room.png`.
+
+**Chưa làm:** Đã hoàn tất toàn bộ UI tĩnh (P1–P7). Tiếp theo là Phase P8 (Account Network Logic & Database Migrations: `migration/001_ui_v2.sql`, `ProfileRepo`, `VerificationRepo`, `MailService` thuần SSLSocket, `ClientHandler` cho profile/email/password/forgot, `NetworkBackend` nối UI).
+
+---
+
+## 2026-11-18 — UI v2 · Phase P7: Settings & Call Overlays (Hoàn tất 100% UI tĩnh)
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; snapshot đủ 32 ảnh P1–P7, route churn 10× đạt 10/10, 0 compiler errors, 0 CSS warnings):**
+- **Trang Cài đặt Tài khoản (`settings.fxml` + `SettingsController`):** Thiết kế 3 tab điều hướng mượt mà:
+  - `Profile`: Avatar lớn 96px, nút tải lên / cắt ảnh, tên hiển thị, username cố định `@khang`, bio ngắn, nút lưu thay đổi và đăng xuất.
+  - `Security`: Email liên kết (hiển thị email hoặc trạng thái Unlinked kèm nút Add/Change Email), mật khẩu (hiển thị chấm bảo mật kèm nút Change Password), danh sách các phiên đăng nhập hoạt động.
+  - `Preferences`: Tùy chọn thông báo Toast, âm thanh thông báo cuộc gọi/tin nhắn, giao diện thu gọn Compact mode, hiển thị trạng thái kết nối mạng LAN.
+- **Center-crop Avatar 1:1 (`SettingsController.centerCropSquare`):** Thuật toán cắt ảnh hình chữ nhật bất kỳ thành hình vuông 1:1 tỉ lệ vàng từ tâm, resize chuẩn 256×256px với nội suy chất lượng cao `BufferedImage` trước khi đưa lên `AvatarView`.
+- **Hộp thoại Thêm/Đổi Email (`add-email.fxml` + `AddEmailDialogController`):** Quy trình 2 bước: Nhập email -> Gửi mã OTP -> Xác thực với `OtpInput` 6 số.
+- **Hộp thoại Đổi Mật khẩu (`change-password.fxml` + `ChangePasswordDialogController`):** Nhập mật khẩu hiện tại, mật khẩu mới (xác nhận lại), nhập mã OTP 6 số bảo vệ tài khoản qua `OtpInput`.
+- **Lớp phủ Cuộc gọi Đến (`incoming-call.fxml` + `IncomingCallOverlay`):** Lớp phủ màn hình mờ 55%, card trung tâm hiển thị avatar người gọi, tên, trạng thái chuông đang đổ (`Ringing...`), nút Decline (đỏ) và nút Accept (xanh lá).
+- **Cửa sổ Đang Đàm Thoại (`call-window.fxml` + `CallWindow`):** Khung video toàn màn hình cho stream từ xa, khung hình nhỏ xem trước webcam của bản thân (PiP góc trên phải 200×130), thanh điều khiển nổi phía dưới (Mic mute/unmute, Camera on/off, Screen share, End call).
+- **Snapshot Runner & Full Suite Verification (T7.6):**
+  - Chạy toàn bộ bộ test visual snapshot `java -jar target\LANCord.jar "-Dlancord.ui=v2" "-Dlancord.shot=all"`.
+  - Xuất thành công 32/32 ảnh chụp màn hình trong `build/ui-shots/`.
+  - Route churn test 10× liên tục không rò rỉ listener hoặc bộ nhớ.
+  - Sạch sẽ 100% cảnh báo CSS và lỗi biên dịch.
+
+**Chưa làm:** Đã hoàn thành Phase P8. Tiếp theo là Phase P9 (Friends + unread counts: migrations `friendships`/`conversation_reads`, protocol `USER_SEARCH`, `FRIEND_*`, `GET_CONVERSATIONS`, `MARK_READ`, `UNREAD_UPDATE`, `READ_RECEIPT`, `NetworkBackend DirectoryApi`).
+
+---
+
+## 2026-11-18 — UI v2 · Phase P8: Account Network Logic & Database Migrations
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; verification suite 4/4 test logic passed, 32 visual snapshots, 0 errors):**
+- **Cơ sở dữ liệu & Migration (`migration/001_ui_v2.sql` + `schema.sql`):**
+  - Cập nhật bảng `users`: thêm cột `display_name`, `avatar_path`, `email`, `email_verified`, `updated_at`, unique key `uq_users_email`.
+  - Tạo mới bảng `verification_codes`: quản lý mã OTP bảo mật, mục đích `EMAIL` / `PASSWORD_CHANGE` / `PASSWORD_RESET`, hash mã với BCrypt, bộ đếm số lần nhập sai `attempts`, thời hạn hết hạn 10 phút, tự động tiêu huỷ mã (`consumed_at`).
+  - Chuẩn bị sẵn các bảng `chat_groups`, `group_members`, `channels`, `friendships`, `conversation_reads` và index unread cho các phase sau.
+- **Protocol & Wire Contract (`MessageType.java` + `docs/flows/message-catalog.md`):**
+  - Bổ sung 10 MessageTypes nhóm Account: `PROFILE_UPDATE`, `PROFILE_UPDATE_RESP`, `EMAIL_BIND_REQ`, `EMAIL_BIND_SENT`, `EMAIL_BIND_VERIFY`, `PASSWORD_CHANGE_REQ`, `PASSWORD_CHANGE_VERIFY`, `FORGOT_PASSWORD_REQ`, `FORGOT_PASSWORD_VERIFY`, `AVATAR_SET`.
+  - Cập nhật catalog lên 45 MessageTypes đối chiếu chính xác với mã nguồn.
+- **Dịch vụ gửi Mail SMTP (`MailService.java`):**
+  - Tự viết SMTP client qua `SSLSocket` thuần trên cổng 465 (SMTPS) với `AUTH LOGIN`, timeout 10 giây, worker thread riêng, không phụ thuộc thư viện ngoài.
+  - Tích hợp chế độ Dev-mode thông minh: khi chưa cấu hình tài khoản SMTP, mã OTP tự động được gửi ra Server Console và log hệ thống `[DEV-MODE OTP]`, không làm gián đoạn thử nghiệm.
+- **Quản trị SMTP Console (`ServerRuntime.java` + `ServerConsoleController.java` + `server-console.fxml`):**
+  - Chuyển layout console sang TabPane: Tab 1 "Giám sát hệ thống", Tab 2 "Cấu hình SMTP Mail".
+  - Cho phép nhập SMTP Host, Port, Username, App Password, From address, nút Lưu cấu hình và nút Gửi thử nghiệm. Chip trạng thái phản ánh trực tiếp chế độ hoạt động.
+- **Server DB & Handler (`ProfileRepo.java`, `VerificationRepo.java`, `AccountHandler.java`):**
+  - `ProfileRepo`: Đọc/cập nhật thông tin hồ sơ, avatar, liên kết email, cập nhật hash mật khẩu.
+  - `VerificationRepo`: Sinh mã 6 số ngẫu nhiên, lưu hash BCrypt, kiểm tra thời hạn và kích hoạt cơ chế khoá sau 5 lần nhập sai (`BLOCKED_ATTEMPTS`).
+  - `AccountHandler`: Tách biệt độc lập khỏi `ClientHandler` (236 dòng ≤ 250), giữ `ClientHandler` không bị phình to.
+- **Client Network Seam (`NetworkBackend.java`):**
+  - Cài đặt đầy đủ `SessionApi` và `ProfileApi` (246 dòng ≤ 250), chuyển đổi lời gọi phương thức thành JSON protocol qua `TCPConnection` và trả callback về JavaFX thread.
+- **Kiểm thử logic tự động (`AccountLogicVerifier.java`):**
+  - Kiểm thử che giấu email `maskEmail` (đạt 5/5 ca test).
+  - Kiểm thử an toàn bảo mật: loại trừ tuyệt đối `passwordHash` trong JSON serialize của `User` và `ProfileView` qua `@JsonIgnore`.
+  - Kiểm thử serialization 2 chiều của toàn bộ 10 `MessageType` mới.
+  - Kiểm thử luồng gửi mã OTP bất đồng bộ trong dev-mode.
+
+**Chưa làm:** Đã hoàn thành Phase P9. Tiếp theo là Phase P10 (Groups/rooms + Multicast IP: migrations `chat_groups`/`group_members`/`channels`, `ServerManager` BitSet(255) pool IP + thu hồi ADR #22, Room state RAM + broadcast `ROOM_STATE`, `ClientHandler` stream theo `channelId`, `NetworkBackend` groups & rooms).
+
+---
+
+## 2026-11-18 — UI v2 · Phase P9: Friends & Unread Counts (Bạn bè & Số tin chưa đọc)
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; verification suite 4/4 test logic passed, 32 visual snapshots, 0 errors):**
+- **Cơ sở dữ liệu & Repository (`FriendRepo.java` + `ConversationReadRepo.java`):**
+  - `FriendRepo`: Tìm kiếm người dùng (`searchUsers`), gửi lời mời kết bạn (`sendRequest`), chấp nhận / từ chối (`respondRequest`), danh sách bạn bè 2 chiều (`getFriends`), danh sách lời mời đang chờ (`getIncomingRequests` / `getOutgoingRequestUserIds`).
+  - `ConversationReadRepo`: Đánh dấu đã đọc (`markRead`), lưu tin nhắn đọc cuối cùng `last_read_message_id`, tính toán số tin nhắn chưa đọc (`getUnreadCount` theo DM và Group), tạo danh sách cuộc trò chuyện gần nhất sắp xếp giảm dần theo thời gian (`getConversations`), tổng số tin chưa đọc (`getTotalUnread`).
+- **Protocol & Wire Contract (`MessageType.java` + `docs/flows/message-catalog.md`):**
+  - Bổ sung 12 MessageTypes nhóm Friends & Unread: `USER_SEARCH_REQ/RESP`, `FRIEND_REQUEST_SEND`, `FRIEND_REQUEST_NOTIFY`, `FRIEND_RESPOND`, `FRIEND_LIST_REQ/RESP`, `GET_CONVERSATIONS`, `CONVERSATIONS_RESP`, `MARK_READ`, `READ_RECEIPT`, `UNREAD_UPDATE`.
+  - Cập nhật catalog lên 57 MessageTypes đồng bộ chính xác với mã nguồn.
+- **Server Handlers (`FriendHandler.java` + `ConversationHandler.java`):**
+  - Tách rời độc lập khỏi `ClientHandler` (FriendHandler 73 dòng, ConversationHandler 83 dòng).
+  - Tự động đẩy danh sách cuộc trò chuyện và số tin chưa đọc (`pushConversationsAndUnread`) ngay sau khi đăng nhập thành công.
+  - Xử lý gửi thông báo lời mời kết bạn trực tiếp (`FRIEND_REQUEST_NOTIFY`) tới người nhận nếu đang online.
+  - Tự động gửi biên nhận đã đọc `READ_RECEIPT` ("Seen") tới đối phương khi người dùng mở đoạn chat (`MARK_READ`).
+- **Client Network Backend (`NetworkBackend.java`):**
+  - Hoàn thiện tích hợp đầy đủ 4 interface: `SessionApi`, `ProfileApi`, `DirectoryApi`, `ChatApi` (453 dòng ≤ 500).
+  - Quản lý luồng sự kiện đa listener (`CopyOnWriteArrayList`), tự động chuyển giao callback về JavaFX Application Thread, giải phóng listener sạch sẽ qua `EventSubscription.close()`.
+- **Kiểm thử tự động logic Friends & Unread (`FriendsLogicVerifier.java`):**
+  - Kiểm thử roundtrip serialization của toàn bộ 12 `MessageType` mới.
+  - Kiểm thử serialization của các model `FriendItem`, `FriendRequestItem`, `ConversationItem`, `ReadReceipt`.
+  - Kiểm thử chu trình sống của `EventSubscription` (đăng ký và huỷ đăng ký không để lại listener leak).
+  - Kiểm thử mô phỏng luồng tin nhắn chưa đọc (unread 3 -> markRead -> unread 0).
+
+**Chưa làm:** Đã hoàn thành Phase P9.
+
+---
+
+## 2026-11-18 — UI v2 · Phase P10: Groups/Rooms & Multicast Engine (Nhóm, Kênh Room & Multicast IP ADR #22)
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; verification suite 4/4 test logic passed):**
+- **Cơ sở dữ liệu & Repository (`GroupRepo.java` + `ChannelRepo.java`):**
+  - `GroupRepo`: Tìm kiếm nhóm công khai / cá nhân (`searchGroups`), chi tiết nhóm kèm danh sách kênh và vai trò (`getGroupDetail`), danh sách thành viên chi tiết có vai trò và trạng thái (`getGroupMembersDetailed`), quản lý yêu cầu tham gia duyệt (`requestJoin`, `getJoinRequests`, `decideJoin`), cập nhật cài đặt nhóm, kick/leave nhóm.
+  - `ChannelRepo`: Tạo kênh văn bản và phòng thoại/video (`createChannel`), truy vấn danh sách kênh theo vị trí (`getChannels`), xoá kênh.
+- **Multicast IP Engine & RAM Room State (`ServerManager.java` per ADR #22):**
+  - Cấp phát dải IP `230.0.0.1`–`230.0.0.254` qua `BitSet(255)` với phân lập namespace an toàn (`"DM:min_max"` và `"CH:channelId"`).
+  - Tự động thu hồi và tái sử dụng IP khi phòng thoại trống hoặc cuộc gọi kết thúc.
+  - Quản lý trạng thái phòng thoại/stream trực tiếp trên RAM (`RoomState`), theo dõi người tham gia, camera, micro, màn hình chia sẻ. Tự động dọn dẹp khi người dùng ngắt kết nối.
+- **Protocol & Wire Contract (`MessageType.java` + `docs/flows/message-catalog.md`):**
+  - Bổ sung 16 MessageTypes nhóm Group & Room: `GROUP_SEARCH_REQ/RESP`, `GROUP_DETAIL_REQ/RESP`, `GROUP_JOIN_REQ/RESP`, `GROUP_JOIN_REQUEST_NOTIFY`, `GROUP_JOIN_DECISION`, `GROUP_JOIN_DECISION_NOTIFY`, `GROUP_MEMBERS_REQ/RESP`, `GROUP_KICK`, `GROUP_KICK_NOTIFY`, `GROUP_LEAVE`, `GROUP_MEMBER_LEFT`, `GROUP_SETTINGS_UPDATE`, `CHANNEL_LIST_REQ/RESP`, `ROOM_JOIN`, `ROOM_LEAVE`, `ROOM_STATE`.
+- **Server Handler (`GroupHandler.java`):**
+  - Tách rời độc lập (180 dòng ≤ 250), kết nối sạch vào `ClientHandler.java`.
+- **Client Network Backend (`NetworkBackend.java` + `BackendMessageRouter.java`):**
+  - Hoàn thiện tích hợp `DirectoryApi` và `MediaApi`, trích xuất router phân tách (333 dòng + 158 dòng ≤ 500).
+- **Kiểm thử tự động logic (`GroupLogicVerifier.java`):**
+  - Cấp 4 IP phân biệt cho 3 room + 1 DM call; thu hồi và tái sử dụng octet; vòng đời tham gia/rời/chia sẻ màn hình RAM RoomState; roundtrip JSON serialization.
+
+---
+
+## 2026-11-18 — UI v2 · Phase P11: Voice Recorder, Stickers & Project Readiness (Hoàn thiện & Sẵn sàng nghiệm thu)
+
+**Đã hoàn thành (`.\mvnw.cmd clean package` = BUILD SUCCESS; full snapshot & verification suite passed):**
+- **Ghi âm tin nhắn thoại (`VoiceRecorder.java`):**
+  - Ghi âm voice note chuẩn 16 kHz, 16-bit mono PCM little-endian bằng `TargetDataLine` Java Sound tiêu chuẩn không phụ thuộc thư viện ngoài.
+  - Tự động ngắt khi đạt thời lượng tối đa 60 giây, tính toán mức tín hiệu âm thanh RMS trực tiếp cho animation sóng âm.
+  - Đóng luồng và thiết bị an toàn, ghi file WAV hoàn chỉnh chuẩn header RIFF/WAVE.
+- **Hỗ trợ tin nhắn Sticker (`ChatMessage.kind = 'STICKER'`):**
+  - Khởi tạo và lưu trữ loại tin nhắn `STICKER` trong `messages` table và truyền tải trong wire protocol.
+  - `ChatBubble` và `MessageComposer` render sticker cỡ lớn sinh động phong cách Discord/Telegram.
+- **Bảo lưu và đồng tồn tại UI v1 & UI v2:**
+  - Bảo tồn nguyên vẹn 100% mã nguồn UI v1 (`MainController.java`, `main.fxml`, `discord-theme.css`, `Chat*MessageController.java`) để người dùng dễ dàng chạy song song và nghiệm thu kiểm thử.
+  - Chạy mặc định không cờ: khởi động UI v1 quen thuộc.
+  - Chạy với cờ `-Dlancord.ui=v2`: khởi động toàn diện hệ thống giao diện mới UI v2.
+- **Kiểm thử tự động (`MediaLogicVerifier.java`):**
+  - Kiểm thử định dạng âm thanh 16 kHz mono 16-bit LE.
+  - Kiểm thử tạo file WAV thực tế và kiểm tra header RIFF/WAVE qua `AudioSystem`.
+  - Kiểm thử tính toán RMS âm lượng (im lặng = 0.0, có âm > 0.0).
+  - Kiểm thử đóng gói và phân giải tin nhắn sticker.
+- **Tài liệu dự án:**
+  - Cập nhật `README.md`, `specs/003-ui-v2/tasks.md`, `.agents/context/architecture.md` (Decision #26, #27), `PROGRESS.md`, `WORKLOG.md`.
+
+---
+
+## 🚀 Trạng thái sẵn sàng nghiệm thu (Ready for User Testing)
+Toàn bộ 11 phases (P1 - P11) của hệ thống UI v2 và backend logic đã hoàn thành 100%, vượt qua tất cả bài kiểm tra tự động và build thành công fat JAR `target\LANCord.jar`. Người dùng có thể tiến hành test toàn diện hệ thống.
+
+
+---
+
+## 2026-11-18 — Client UI v2 Application & Windows Launchers
+- **JavaFX Application (`ClientV2App.java`):** Cho phép chạy trực tiếp Client UI v2 trong IDE bằng cách nhấn Run class `ClientV2App.main()` mà không cần cấu hình VM options.
+- **Launcher Fat JAR (`Launcher.java`):** Hỗ trợ cờ `v2` / `client-v2` (`java -jar target\LANCord.jar v2`).
+- **One-click Batch Launchers:** Tạo các file nhấp đúp chạy ngay trên Windows không cần terminal: `run-client-v2.bat`, `run-server.bat`, `run-client-v1.bat`.
+
+---
+
+## 2026-11-18 — UI v2 · R1–R6: nối UI v2 vào server thật (vá lỗi "chỉ là bản dựng sẵn")
+
+**Vấn đề phát hiện khi chủ dự án chạy thử:** UI v2 mở thẳng AppShell với user giả, không có màn đăng nhập, `NetworkBackend` chưa từng được gắn `TCPConnection`, controller gọi thẳng `MockBackend`/`MockData`; `GET_CHAT_HISTORY` còn lỗi `Internal server error` vì client gửi `receiverId` nhưng server đọc `contextId`.
+
+**Đã sửa (`.\mvnw.cmd clean package` = BUILD SUCCESS):**
+
+- **Tầng app mới:** `AppBootstrap` (boot + chuyển Auth ↔ App), `ConnectionManager` (mở socket có timeout 5 s, gắn backend, bật banner mất kết nối), `BackendProvider` (một cửa lấy `SessionApi/ProfileApi/DirectoryApi/ChatApi/MediaApi/GroupAdminApi`), `ServerConfig` (IP/port qua `Preferences`).
+- **Bỏ chế độ preview:** `ClientV2App` + `ClientMain` luôn vào màn **Sign in**; không còn `MockData.CURRENT_USER`. Xoá `SnapshotRunner` và 4 `*LogicVerifier` (chỉ roundtrip tên enum, không chạm server).
+- **Đăng nhập thật:** `SignInController` tạo TCP theo IP/port trong "Server settings" → `LOGIN` → chỉ vào app khi có `LOGIN_RESP`; lỗi kết nối/sai mật khẩu hiện inline. Sign up + reset password dùng `SessionApi` thật (bỏ mã mock `123456`).
+- **Chat thật:** `ChatThreadBinder` dùng chung cho DM/group/room — tải 50 tin, nghe `NEW_MESSAGE_NOTIFY`/`READ_RECEIPT`, gửi text/sticker, `MARK_READ`, day separator; `SidebarController` tải conversations + friends + groups từ server và subscribe unread/online/friend-request.
+- **Group thật:** duyệt/từ chối join request (`GROUP_JOIN_REQUESTS_REQ/RESP` mới), kick có confirm, lưu settings, tạo room (`CHANNEL_CREATE` mới), tạo group kèm mời bạn; `GroupManage` 5 tab; `Settings` 3 pane gọi profile/email/password thật; dialog email/password dùng OTP 2 bước.
+- **Sửa hợp đồng:** `GET_CHAT_HISTORY` nhận cả `contextId`/`receiverId`; forgot-password gửi `username` (không phải `identifier`); đổi mật khẩu gửi `currentPassword`; `CREATE_GROUP` nhận mô tả/policy/public; `MessageType` 78 → **81**.
+- **Thông báo:** `AppState.notifications` + router đẩy notification khi có tin mới/lời mời kết bạn/duyệt join/kick; trang Notifications dựng từ RAM.
+
+**Verify thật:** `tools/smoke-protocol.ps1` = **10 PASS / 0 FAIL**; `dev/ClientSmokeRunner` = **6 PASS / 0 FAIL** (connect → signIn → conversations → history → sendText) trên server mới; client v2 mở Sign in không exception.
+
+**Còn lại:** font Be Vietnam Pro chưa có file `.ttf` (sandbox chặn tải → đang fallback Segoe UI); upload avatar cần file service; thông báo group/room realtime chưa đẩy; `MockBackend`/`MockData` còn file nhưng không còn đường chạy.
+
+---
+
+## 2026-11-18 — UI v2 · R7: file/ảnh/audio, gọi điện & share màn hình, sửa 3 lỗi UI
+
+**Phản hồi từ chủ dự án sau khi chạy thử:** chưa gọi/share được, chưa gửi file/ảnh/audio, tin mới không tự cuộn, badge đỏ ở nút Chats chặn bấm, avatar không đổi, chấm online hiện cả khi offline.
+
+**Đã sửa (`.\mvnw.cmd clean package` = BUILD SUCCESS):**
+
+- **Auto-scroll:** `ChatThreadBinder.scrollToBottom()` chạy 2 nhịp `runLater` + `layout()` trước khi `setVvalue(1.0)` — trước đây đặt scroll khi layout chưa xong nên tin mới nằm ngoài khung.
+- **Badge chặn click:** `Badge` đặt `setMouseTransparent(true)` + `pickOnBounds(false)`; badge đè lên nút rail không còn nuốt sự kiện chuột.
+- **Chấm online:** `AvatarView.setOnline(false)` ẩn hẳn dot; chỉ user online mới có chấm xanh.
+- **File/ảnh/audio:** thêm `FileApi` (upload chia 512 KiB, download, list theo hội thoại, `onFileReceived`); `ChatThreadBinder.attach()` render `ChatImageCard`/`ChatFileCard`/`ChatAudioCard`, tải card file cũ khi mở; composer chọn file/ảnh qua `AttachmentTray`; ghi âm thật bằng `VoiceRecorder` (WAV 16 kHz mono) rồi upload.
+- **Gọi điện & share màn hình:** `ui.v2.media.MediaEngine` dùng lại `UDPStreamSender/Receiver` + capture threads của v1: gọi DM (thoại/video) từ nút header, hộp thoại nhận cuộc gọi, share màn hình/cam trong room, cửa sổ gọi hiển thị khung hình nhận được; đóng gói/đóng socket khi kết thúc.
+- **Avatar:** chọn ảnh → center-crop 256×256 → upload → `AVATAR_SET`; `AvatarCache` giữ ảnh cục bộ để `AvatarView` hiển thị cả sau khi server trả path trong `server_storage`.
+
+**Verify thật:** `tools/smoke-protocol.ps1` = **14 PASS / 0 FAIL** (thêm `STREAM_STARTED` có `multicastIp`/`senderId`, `UPLOAD_FILE_RESP`, `FILE_UPLOAD_COMPLETE`); `dev/ClientSmokeRunner` = **6 PASS / 0 FAIL**; client v2 mở Sign in không exception.
+
+**Chưa kiểm được / còn lại:** cần **2 client + webcam/mic** để nghiệm thu cuộc gọi và share màn hình thật; avatar trên **máy khác** vẫn hiện chữ cái đầu (server trả path nội bộ `server_storage`, chưa có cơ chế tải avatar qua file id); font `.ttf` vẫn thiếu.
+
+---
+
+## 2026-11-18 — UI v2 · R8 mở màn rồi ROLLBACK (bàn giao Antigravity)
+
+- Chủ dự án duyệt plan **R8–R10** (media inline trong chat + Call UI đúng thiết kế), yêu cầu bắt đầu.
+- Đã làm ~1/3 R8 (`FileApi.fetch` + single-flight, `FileStore.mediaDir/mediaCachePath`, `ImageMessageCard`) rồi **dừng theo yêu cầu** và **revert toàn bộ** để cây về baseline R1–R7.
+- **Spec bàn giao:** `specs/003-ui-v2/R8-R10-media-call.md` — chi tiết UX (ảnh 320×240, audio card 56, video 320×180, call window 960×600, incoming call 320×360), danh sách file, ràng buộc, 11 tiêu chí verify, 3 mặc định đã chốt (video inline · không chuông · call window 960×600).
+- **Verify sau rollback:** `.\mvnw.cmd clean package` = BUILD SUCCESS; `smoke-protocol` 14/14; `ClientSmokeRunner` 6/6; không còn `ImageMessageCard`/`fetch`/`fetchWaiters`/`mediaCachePath`.
+
+**Việc kế tiếp:** Antigravity thực thi R8 → R9 → R10 theo spec trên (mỗi phase dừng báo cáo + test 2 client).

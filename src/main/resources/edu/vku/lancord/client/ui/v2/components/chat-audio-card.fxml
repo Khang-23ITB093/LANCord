@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ProgressBar?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Priority?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<fx:root type="javafx.scene.layout.HBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         alignment="CENTER_LEFT" spacing="10" prefWidth="220" maxWidth="260"
+         style="-fx-background-color: -zc-canvas; -fx-background-radius: 8px; -fx-border-color: -zc-divider; -fx-border-radius: 8px; -fx-border-width: 1px; -fx-padding: 8px 12px;">
+
+    <Button fx:id="playBtn" styleClass="icon-btn" prefWidth="32" prefHeight="32" minWidth="32" minHeight="32" />
+
+    <VBox alignment="CENTER_LEFT" spacing="4" HBox.hgrow="ALWAYS">
+        <ProgressBar fx:id="progressBar" progress="0.4" maxWidth="Infinity" prefHeight="6" style="-fx-accent: -zc-blue;" />
+        <HBox alignment="CENTER_LEFT">
+            <Label fx:id="durationLabel" text="0:14" style="-fx-font-size: 11px; -fx-text-fill: -zc-ink-2;" />
+        </HBox>
+    </VBox>
+</fx:root>

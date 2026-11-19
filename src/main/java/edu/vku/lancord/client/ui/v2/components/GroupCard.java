@@ -1,0 +1,105 @@
+package edu.vku.lancord.client.ui.v2.components;
+
+import edu.vku.lancord.common.model.GroupSummary;
+import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.layout.VBox;
+
+import java.io.IOException;
+
+public class GroupCard extends VBox {
+    @FXML private AvatarView avatarView;
+    @FXML private Label nameLabel;
+    @FXML private Chip policyChip;
+    @FXML private Label descLabel;
+    @FXML private Label statsLabel;
+    @FXML private Button actionBtn;
+
+    private GroupSummary group;
+
+    public GroupCard() {
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("/edu/vku/lancord/client/ui/v2/components/group-card.fxml"));
+        loader.setRoot(this);
+        loader.setController(this);
+        try {
+            loader.load();
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to load group-card.fxml", e);
+        }
+        avatarView.setSize(AvatarView.Size.MD);
+    }
+
+    public void setGroup(GroupSummary group, Runnable onOpenGroup) {
+        this.group = group;
+        avatarView.setUser(group.getName(), group.getAvatarPath());
+        nameLabel.setText(group.getName());
+        descLabel.setText(group.getDescription() != null ? group.getDescription() : "No description provided");
+        statsLabel.setText(group.getMemberCount() + " members" + (group.getRoomCount() > 0 ? " · " + group.getRoomCount() + " rooms" : ""));
+
+        // Policy Chip
+        String policy = group.getJoinPolicy() != null ? group.getJoinPolicy().toUpperCase() : "OPEN";
+        if ("OPEN".equals(policy)) {
+            policyChip.setText("Open");
+            policyChip.setVariant(Chip.Variant.SUCCESS);
+        } else if ("APPROVAL".equals(policy)) {
+            policyChip.setText("Approval");
+            policyChip.setVariant(Chip.Variant.PENDING);
+        } else {
+            policyChip.setText("Invite only");
+            policyChip.setVariant(Chip.Variant.NEUTRAL);
+        }
+
+        // Membership action
+        updateActionState(group.getMembership(), onOpenGroup);
+    }
+
+    private void updateActionState(String membership, Runnable onOpenGroup) {
+        String m = membership != null ? membership.toUpperCase() : "NONE";
+        actionBtn.getStyleClass().removeAll("btn-primary", "btn-secondary", "btn-outline");
+
+        if ("MEMBER".equals(m) || "OWNER".equals(m) || "ADMIN".equals(m)) {
+            actionBtn.setText("Joined");
+            actionBtn.getStyleClass().add("btn-secondary");
+            actionBtn.setDisable(false);
+            actionBtn.setOnAction(e -> {
+                if (onOpenGroup != null) onOpenGroup.run();
+            });
+        } else if ("PENDING".equals(m) || "REQUESTED".equals(m)) {
+            actionBtn.setText("Pending");
+            actionBtn.getStyleClass().add("btn-secondary");
+            actionBtn.setDisable(true);
+        } else {
+            String policy = group.getJoinPolicy() != null ? group.getJoinPolicy().toUpperCase() : "OPEN";
+            if ("OPEN".equals(policy)) {
+                actionBtn.setText("Join");
+                actionBtn.getStyleClass().add("btn-primary");
+                actionBtn.setDisable(false);
+                actionBtn.setOnAction(e -> {
+                    group.setMembership("MEMBER");
+                    group.setMemberCount(group.getMemberCount() + 1);
+                    ToastLayer.show(Toast.Kind.SUCCESS, "Joined Group", "You joined " + group.getName());
+                    updateActionState("MEMBER", onOpenGroup);
+                });
+            } else if ("APPROVAL".equals(policy)) {
+                actionBtn.setText("Request");
+                actionBtn.getStyleClass().add("btn-primary");
+                actionBtn.setDisable(false);
+                actionBtn.setOnAction(e -> {
+                    group.setMembership("PENDING");
+                    ToastLayer.show(Toast.Kind.INFO, "Request Sent", "Requested to join " + group.getName());
+                    updateActionState("PENDING", onOpenGroup);
+                });
+            } else {
+                actionBtn.setText("Private");
+                actionBtn.getStyleClass().add("btn-secondary");
+                actionBtn.setDisable(true);
+            }
+        }
+    }
+
+    public GroupSummary getGroup() {
+        return group;
+    }
+}

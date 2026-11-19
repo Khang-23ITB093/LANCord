@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<fx:root type="javafx.scene.layout.VBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         styleClass="empty-state">
+    <StackPane fx:id="iconContainer" />
+    <Label fx:id="titleLabel" styleClass="empty-title" />
+    <Label fx:id="descLabel" styleClass="empty-desc" wrapText="true" />
+</fx:root>

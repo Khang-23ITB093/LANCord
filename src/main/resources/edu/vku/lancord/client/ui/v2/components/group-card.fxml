@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.AvatarView?>
+<?import edu.vku.lancord.client.ui.v2.components.Chip?>
+
+<fx:root type="javafx.scene.layout.VBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         spacing="12" styleClass="group-card" prefWidth="296" minWidth="280">
+    <padding>
+        <Insets top="16" right="16" bottom="16" left="16" />
+    </padding>
+
+    <!-- Header: Avatar + Name + Policy Chip -->
+    <HBox spacing="12" alignment="CENTER_LEFT">
+        <AvatarView fx:id="avatarView" />
+        <VBox spacing="4" HBox.hgrow="ALWAYS">
+            <Label fx:id="nameLabel" text="VKU Network" styleClass="group-card-title" />
+            <HBox alignment="CENTER_LEFT" spacing="6">
+                <Chip fx:id="policyChip" text="Approval" />
+            </HBox>
+        </VBox>
+    </HBox>
+
+    <!-- Description -->
+    <Label fx:id="descLabel" text="For the network programming course..."
+           styleClass="group-card-desc" wrapText="true" VBox.vgrow="ALWAYS" />
+
+    <!-- Footer: Member/Room stats + Action button -->
+    <HBox alignment="CENTER_LEFT" spacing="8">
+        <Label fx:id="statsLabel" text="12 members · 3 rooms" styleClass="group-card-stats" />
+        <Region HBox.hgrow="ALWAYS" />
+        <Button fx:id="actionBtn" text="Join" styleClass="btn-primary, btn-sm" />
+    </HBox>
+</fx:root>

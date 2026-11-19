@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.ToastLayer?>
+
+<StackPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+           fx:controller="edu.vku.lancord.client.ui.v2.shell.AppShellController"
+           prefWidth="1280" prefHeight="800"
+           style="-fx-background-color: -zc-canvas;">
+
+    <!-- Main Container -->
+    <VBox spacing="0">
+        <!-- Top Disconnected Banner -->
+        <HBox fx:id="disconnectedBanner" alignment="CENTER_LEFT" spacing="12" styleClass="disconnected-banner" managed="false" visible="false">
+            <StackPane fx:id="warningIconHost" />
+            <Label text="Mất kết nối với máy chủ. Đang thử kết nối lại..." style="-fx-text-fill: -zc-danger; -fx-font-weight: 600; -fx-font-size: 13px;" />
+            <Region HBox.hgrow="ALWAYS" />
+            <Button fx:id="reconnectBtn" text="Retry" styleClass="btn-secondary, btn-sm" />
+        </HBox>
+
+        <!-- Top Notification/Message Banner -->
+        <HBox fx:id="messageBanner" alignment="CENTER_LEFT" spacing="12" styleClass="message-banner" managed="false" visible="false">
+            <StackPane fx:id="infoIconHost" />
+            <Label fx:id="messageBannerLabel" text="You have new messages" styleClass="message-banner-label" />
+            <Region HBox.hgrow="ALWAYS" />
+            <Button fx:id="dismissBannerBtn" text="Dismiss" styleClass="btn-secondary, btn-sm" />
+        </HBox>
+
+        <!-- 3-Column Area: Rail + Sidebar + Content -->
+        <HBox VBox.vgrow="ALWAYS" spacing="0">
+            <!-- Left Rail (72px) -->
+            <fx:include fx:id="rail" source="rail/rail.fxml" />
+
+            <!-- Sidebar (280px) -->
+            <fx:include fx:id="sidebar" source="sidebar/sidebar.fxml" />
+
+            <!-- Dynamic Content Host (ViewRouter) -->
+            <StackPane fx:id="contentHost" HBox.hgrow="ALWAYS" VBox.vgrow="ALWAYS"
+                       style="-fx-background-color: -zc-canvas;" />
+        </HBox>
+    </VBox>
+
+    <!-- Global Toast Layer -->
+    <ToastLayer fx:id="toastLayer" mouseTransparent="false" pickOnBounds="false" />
+</StackPane>

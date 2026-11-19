@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import edu.vku.lancord.client.ui.v2.components.AvatarView?>
+<?import edu.vku.lancord.client.ui.v2.components.Chip?>
+<?import edu.vku.lancord.client.ui.v2.components.IconButton?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="edu.vku.lancord.client.ui.v2.pages.account.SettingsController"
+      spacing="0" style="-fx-background-color: -zc-canvas;" VBox.vgrow="ALWAYS">
+
+    <!-- Top Navigation Header -->
+    <HBox alignment="CENTER_LEFT" spacing="12" style="-fx-padding: 12 24; -fx-border-color: -zc-divider; -fx-border-width: 0 0 1 0;">
+        <IconButton fx:id="backBtn" />
+        <VBox spacing="2">
+            <Label text="Settings" styleClass="t-title" />
+            <Label text="Manage your profile, security, and preferences" styleClass="t-caption" />
+        </VBox>
+    </HBox>
+
+    <!-- 3-Tab Segmented Switcher -->
+    <HBox alignment="CENTER_LEFT" spacing="8" style="-fx-padding: 12 24; -fx-background-color: -zc-surface-1; -fx-border-color: -zc-divider; -fx-border-width: 0 0 1 0;">
+        <fx:define>
+            <ToggleGroup fx:id="tabsGroup" />
+        </fx:define>
+        <ToggleButton fx:id="tabProfile" text="Profile" toggleGroup="$tabsGroup" selected="true" styleClass="segmented-btn" />
+        <ToggleButton fx:id="tabSecurity" text="Security" toggleGroup="$tabsGroup" styleClass="segmented-btn" />
+        <ToggleButton fx:id="tabPreferences" text="Preferences" toggleGroup="$tabsGroup" styleClass="segmented-btn" />
+    </HBox>
+
+    <!-- Content Area -->
+    <ScrollPane fitToWidth="true" VBox.vgrow="ALWAYS" styleClass="edge-to-edge"
+                style="-fx-background-color: transparent; -fx-background: transparent;">
+        <VBox spacing="24" maxWidth="640">
+            <padding>
+                <Insets top="24" right="32" bottom="32" left="32" />
+            </padding>
+
+            <!-- PANE 1: PROFILE -->
+            <VBox fx:id="paneProfile" spacing="20">
+                <!-- Avatar row -->
+                <HBox spacing="20" alignment="CENTER_LEFT">
+                    <AvatarView fx:id="avatarBig" />
+                    <VBox spacing="6" alignment="CENTER_LEFT">
+                        <Button fx:id="changePhotoBtn" text="Change photo" styleClass="btn-outline, btn-sm" />
+                        <Label text="JPG, PNG, center-crop 1:1, max 2 MB" styleClass="t-caption" />
+                    </VBox>
+                </HBox>
+
+                <VBox spacing="6">
+                    <Label text="Display Name" styleClass="t-label" />
+                    <TextField fx:id="displayNameField" text="Khang Vo" styleClass="text-field" prefHeight="40" />
+                </VBox>
+
+                <VBox spacing="6">
+                    <Label text="Username (read-only)" styleClass="t-label" />
+                    <TextField fx:id="usernameField" text="khang" editable="false" disable="true" styleClass="text-field" prefHeight="40" />
+                </VBox>
+
+                <VBox spacing="6">
+                    <Label text="Email Address" styleClass="t-label" />
+                    <HBox alignment="CENTER_LEFT" spacing="10" style="-fx-background-color: -zc-surface-1; -fx-padding: 10 14; -fx-background-radius: 8;">
+                        <Label fx:id="profileEmailLabel" text="khang@vku.udn.vn" styleClass="t-body" />
+                        <Chip fx:id="profileEmailChip" text="Verified ✓" />
+                    </HBox>
+                </VBox>
+
+                <HBox alignment="CENTER_RIGHT" spacing="12" style="-fx-padding: 8 0 0 0;">
+                    <Button fx:id="saveProfileBtn" text="Save changes" styleClass="btn-primary" />
+                </HBox>
+            </VBox>
+
+            <!-- PANE 2: SECURITY -->
+            <VBox fx:id="paneSecurity" spacing="20" visible="false" managed="false">
+                <VBox spacing="10" style="-fx-background-color: -zc-surface-1; -fx-padding: 16; -fx-background-radius: 10;">
+                    <Label text="EMAIL ADDRESS" styleClass="t-caption" style="-fx-font-weight: 700;" />
+                    <HBox alignment="CENTER_LEFT" spacing="12">
+                        <Label fx:id="securityEmailLabel" text="khang@vku.udn.vn" styleClass="t-body" />
+                        <Chip text="Verified ✓" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Button fx:id="changeEmailBtn" text="Change email" styleClass="btn-outline, btn-sm" />
+                    </HBox>
+                </VBox>
+
+                <VBox spacing="10" style="-fx-background-color: -zc-surface-1; -fx-padding: 16; -fx-background-radius: 10;">
+                    <Label text="PASSWORD" styleClass="t-caption" style="-fx-font-weight: 700;" />
+                    <HBox alignment="CENTER_LEFT" spacing="12">
+                        <Label text="Last changed Nov 12, 2026" styleClass="t-body" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Button fx:id="changePasswordBtn" text="Change password" styleClass="btn-outline, btn-sm" />
+                    </HBox>
+                </VBox>
+
+                <VBox spacing="10" style="-fx-background-color: -zc-surface-1; -fx-padding: 16; -fx-background-radius: 10;">
+                    <Label text="RECOVERY" styleClass="t-caption" style="-fx-font-weight: 700;" />
+                    <Label text="Need to recover your account? We will send instructions to your linked email." styleClass="t-caption" />
+                    <HBox alignment="CENTER_LEFT">
+                        <Button fx:id="sendResetBtn" text="Send reset code to email" styleClass="btn-outline, btn-sm" />
+                    </HBox>
+                </VBox>
+            </VBox>
+
+            <!-- PANE 3: PREFERENCES -->
+            <VBox fx:id="panePreferences" spacing="20" visible="false" managed="false">
+                <!-- Notifications -->
+                <VBox spacing="10" style="-fx-background-color: -zc-surface-1; -fx-padding: 16; -fx-background-radius: 10;">
+                    <Label text="NOTIFICATIONS" styleClass="t-caption" style="-fx-font-weight: 700;" />
+                    <CheckBox fx:id="toastCheck" text="Desktop toast notifications" selected="true" style="-fx-font-size: 13px;" />
+                    <CheckBox fx:id="soundCheck" text="Message incoming sound alert" style="-fx-font-size: 13px;" />
+                </VBox>
+
+                <!-- Appearance -->
+                <VBox spacing="10" style="-fx-background-color: -zc-surface-1; -fx-padding: 16; -fx-background-radius: 10;">
+                    <Label text="APPEARANCE" styleClass="t-caption" style="-fx-font-weight: 700;" />
+                    <HBox alignment="CENTER_LEFT" spacing="12">
+                        <Label text="Theme:" styleClass="t-label" />
+                        <Label text="Light (Zalo-style fixed token system)" styleClass="t-caption" />
+                    </HBox>
+                    <CheckBox fx:id="compactCheck" text="Compact list rows (denser conversation list)" style="-fx-font-size: 13px;" />
+                </VBox>
+
+                <!-- Connection -->
+                <VBox spacing="10" style="-fx-background-color: -zc-surface-1; -fx-padding: 16; -fx-background-radius: 10;">
+                    <Label text="CONNECTION" styleClass="t-caption" style="-fx-font-weight: 700;" />
+                    <HBox alignment="CENTER_LEFT" spacing="24">
+                        <VBox spacing="2">
+                            <Label text="Server IP" styleClass="t-caption" />
+                            <Label fx:id="serverIpLabel" text="127.0.0.1" styleClass="t-body" style="-fx-font-weight: 600;" />
+                        </VBox>
+                        <VBox spacing="2">
+                            <Label text="Port" styleClass="t-caption" />
+                            <Label fx:id="serverPortLabel" text="8888" styleClass="t-body" style="-fx-font-weight: 600;" />
+                        </VBox>
+                    </HBox>
+                </VBox>
+
+                <!-- Sign out -->
+                <VBox spacing="10" style="-fx-border-color: -zc-danger; -fx-border-radius: 8; -fx-padding: 16; -fx-background-color: #FEF2F2;">
+                    <Label text="ACCOUNT" style="-fx-text-fill: -zc-danger; -fx-font-weight: 700; -fx-font-size: 13px;" />
+                    <HBox alignment="CENTER_LEFT">
+                        <Label text="Sign out of this session" styleClass="t-body" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Button fx:id="signOutBtn" text="Sign out" styleClass="btn-danger, btn-sm" />
+                    </HBox>
+                </VBox>
+            </VBox>
+        </VBox>
+    </ScrollPane>
+</VBox>

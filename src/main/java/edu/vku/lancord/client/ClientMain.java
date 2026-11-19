@@ -2,6 +2,8 @@ package edu.vku.lancord.client;
 
 import atlantafx.base.theme.PrimerDark;
 import edu.vku.lancord.client.ui.LoginController;
+import edu.vku.lancord.client.ui.v2.app.AppBootstrap;
+import edu.vku.lancord.client.ui.v2.app.ConnectionManager;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -16,22 +18,48 @@ public class ClientMain extends Application {
 
     @Override
     public void start(Stage stage) throws IOException {
-        Application.setUserAgentStylesheet(new PrimerDark().getUserAgentStylesheet());
         primaryStage = stage;
 
-        // Ensure client downloads base directory exists
         java.nio.file.Path baseDir = java.nio.file.Paths.get("client_downloads");
         if (!java.nio.file.Files.exists(baseDir)) {
             java.nio.file.Files.createDirectories(baseDir);
         }
 
-        // Cleanly close all threads when the window is closed
-        stage.setOnCloseRequest(event -> {
-            cleanup();
-        });
+        stage.setOnCloseRequest(event -> cleanup());
 
+        if (isV2Requested()) {
+            startV2(stage);
+        } else {
+            startV1(stage);
+        }
+    }
+
+    private boolean isV2Requested() {
+        if ("v2".equalsIgnoreCase(System.getProperty("lancord.ui"))) {
+            return true;
+        }
+        if (getParameters() == null) {
+            return false;
+        }
+        for (String arg : getParameters().getRaw()) {
+            if ("--ui-v2".equalsIgnoreCase(arg) || "-Dlancord.ui=v2".equalsIgnoreCase(arg) || "v2".equalsIgnoreCase(arg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void startV1(Stage stage) {
+        Application.setUserAgentStylesheet(new PrimerDark().getUserAgentStylesheet());
         switchScene("login.fxml", "LANCord - Login");
         stage.show();
+    }
+
+    /**
+     * UI v2: luôn vào màn đăng nhập.
+     */
+    private void startV2(Stage stage) {
+        AppBootstrap.boot(stage);
     }
 
     @Override
@@ -40,15 +68,14 @@ public class ClientMain extends Application {
     }
 
     private static void cleanup() {
+        ConnectionManager.close();
         try {
-            // Close TCP connection so receive loop exits
             if (LoginController.connection != null) {
                 LoginController.connection.close();
             }
         } catch (Exception e) {
-            // Ignore — we're shutting down anyway
+            System.err.println("[ClientMain] Lỗi đóng kết nối v1: " + e.getMessage());
         }
-        // Force exit to kill any remaining non-daemon threads (e.g. webcam drivers)
         System.exit(0);
     }
 
@@ -84,6 +111,6 @@ public class ClientMain extends Application {
     }
 
     public static void main(String[] args) {
-        launch();
+        launch(args);
     }
 }

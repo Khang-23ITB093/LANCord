@@ -12,17 +12,24 @@ public class MessageRepo {
     private static final int HISTORY_LIMIT = 100;
 
     public static ChatMessage saveMessage(int senderId, String type, int receiverId, String content) throws SQLException {
+        return saveMessage(senderId, type, receiverId, content, "TEXT");
+    }
+
+    public static ChatMessage saveMessage(int senderId, String type, int receiverId, String content, String kind) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
-        String sql = "INSERT INTO messages (sender_id, type, receiver_id, content) VALUES (?, ?, ?, ?)";
+        String sql = "INSERT INTO messages (sender_id, type, receiver_id, content, kind) VALUES (?, ?, ?, ?, ?)";
         try (PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             stmt.setInt(1, senderId);
             stmt.setString(2, type);
             stmt.setInt(3, receiverId);
             stmt.setString(4, content);
+            stmt.setString(5, kind != null ? kind : "TEXT");
             stmt.executeUpdate();
             try (ResultSet rs = stmt.getGeneratedKeys()) {
                 if (rs.next()) {
-                    return new ChatMessage(rs.getInt(1), senderId, type, receiverId, content);
+                    ChatMessage msg = new ChatMessage(rs.getInt(1), senderId, type, receiverId, content);
+                    msg.setKind(kind != null ? kind : "TEXT");
+                    return msg;
                 }
             }
         }
@@ -72,6 +79,10 @@ public class MessageRepo {
                     );
                     msg.setCreatedAt(rs.getTimestamp("created_at"));
                     msg.setSenderName(rs.getString("sender_name"));
+                    try {
+                        String k = rs.getString("kind");
+                        if (k != null) msg.setKind(k);
+                    } catch (Exception ignored) {}
                     history.add(msg);
                 }
             }
