@@ -35,7 +35,7 @@ public class FriendRow extends HBox {
     }
 
     public void setFriend(FriendItem item, Runnable onMessage) {
-        avatarView.setUser(item.getDisplayName() != null ? item.getDisplayName() : item.getUsername(), item.getAvatarPath());
+        avatarView.setUser(item.getUserId(), item.getDisplayName() != null ? item.getDisplayName() : item.getUsername(), item.getAvatarPath());
         avatarView.setShowStatus(true);
         avatarView.setOnline(item.isOnline());
 
@@ -60,7 +60,7 @@ public class FriendRow extends HBox {
     }
 
     public void setPendingRequest(FriendRequestItem item, Runnable onAccept, Runnable onDecline) {
-        avatarView.setUser(item.getDisplayName() != null ? item.getDisplayName() : item.getUsername(), item.getAvatarPath());
+        avatarView.setUser(item.getFromUserId(), item.getDisplayName() != null ? item.getDisplayName() : item.getUsername(), item.getAvatarPath());
         avatarView.setShowStatus(false);
 
         nameLabel.setText(item.getDisplayName() != null ? item.getDisplayName() : item.getUsername());

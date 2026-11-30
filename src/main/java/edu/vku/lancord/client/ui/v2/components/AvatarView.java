@@ -1,5 +1,6 @@
 package edu.vku.lancord.client.ui.v2.components;
 
+import edu.vku.lancord.client.ui.v2.app.AvatarRegistry;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.Label;
@@ -38,6 +39,8 @@ public class AvatarView extends StackPane {
 
     private Size currentSize = Size.MD;
     private String name = "";
+    private int boundUserId;
+    private String boundAvatarPath;
 
     public AvatarView() {
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/edu/vku/lancord/client/ui/v2/components/avatar-view.fxml"));
@@ -49,15 +52,49 @@ public class AvatarView extends StackPane {
             throw new IllegalStateException("Failed to load avatar-view.fxml", e);
         }
         setSize(Size.MD);
+        AvatarRegistry.register(this);
+    }
+
+    public int getBoundUserId() {
+        return boundUserId;
+    }
+
+    public String getBoundAvatarPath() {
+        return boundAvatarPath;
     }
 
     public void setUser(String displayName, String avatarPath) {
+        setUser(0, displayName, avatarPath);
+    }
+
+    public void setUser(int userId, String displayName, String avatarPath) {
+        this.boundUserId = userId;
         this.name = displayName != null ? displayName.trim() : "";
+        String resolvedPath = AvatarRegistry.resolveAvatarPath(userId, avatarPath);
+        this.boundAvatarPath = resolvedPath;
         updateInitials();
         updateGradient();
 
-        if (avatarPath != null && !avatarPath.isBlank()) {
-            loadImage(avatarPath);
+        if (resolvedPath != null && !resolvedPath.isBlank()) {
+            loadImage(resolvedPath);
+        } else {
+            avatarImage.setVisible(false);
+            initialsLabel.setVisible(true);
+            bgCircle.setVisible(true);
+        }
+    }
+
+    public void refreshFromRegistry(String displayName, String avatarPath) {
+        if (displayName != null && !displayName.isBlank()) {
+            this.name = displayName.trim();
+            updateInitials();
+            updateGradient();
+        }
+        String effective = avatarPath != null ? avatarPath
+                : (boundUserId > 0 ? AvatarRegistry.resolveAvatarPath(boundUserId, boundAvatarPath) : boundAvatarPath);
+        this.boundAvatarPath = effective;
+        if (effective != null && !effective.isBlank()) {
+            loadImage(effective);
         } else {
             avatarImage.setVisible(false);
             initialsLabel.setVisible(true);
@@ -144,6 +181,15 @@ public class AvatarView extends StackPane {
     }
 
     private void loadImage(String path) {
+        Image cached = AvatarRegistry.getCachedImage(path, currentSize.diameter, () -> refreshFromRegistry(null, path));
+        if (cached != null && !cached.isError()) {
+            avatarImage.setImage(cached);
+            avatarImage.setVisible(true);
+            initialsLabel.setVisible(false);
+            bgCircle.setVisible(false);
+            return;
+        }
+
         try {
             double d = currentSize.diameter;
             Image img = null;
@@ -165,19 +211,21 @@ public class AvatarView extends StackPane {
         } catch (Exception ignored) {
         }
 
-        // Server trả path nằm trong server_storage (máy khác không đọc được) — dùng cache cục bộ.
-        java.nio.file.Path cached = edu.vku.lancord.client.ui.v2.app.AvatarCache.get(name);
-        if (cached != null) {
-            try {
-                Image img = new Image(cached.toUri().toString(), currentSize.diameter, currentSize.diameter, true, true, true);
-                if (!img.isError()) {
-                    avatarImage.setImage(img);
-                    avatarImage.setVisible(true);
-                    initialsLabel.setVisible(false);
-                    bgCircle.setVisible(false);
-                    return;
+        // Chỉ fallback cache cục bộ theo tên nếu path không phải dạng avatar-file:<id> mới từ server.
+        if (!path.startsWith(AvatarRegistry.FILE_PREFIX)) {
+            java.nio.file.Path localCached = edu.vku.lancord.client.ui.v2.app.AvatarCache.get(name);
+            if (localCached != null) {
+                try {
+                    Image img = new Image(localCached.toUri().toString(), currentSize.diameter, currentSize.diameter, true, true, true);
+                    if (!img.isError()) {
+                        avatarImage.setImage(img);
+                        avatarImage.setVisible(true);
+                        initialsLabel.setVisible(false);
+                        bgCircle.setVisible(false);
+                        return;
+                    }
+                } catch (Exception ignored) {
                 }
-            } catch (Exception ignored) {
             }
         }
 

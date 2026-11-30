@@ -2,6 +2,7 @@ package edu.vku.lancord.client.ui.v2.components;
 
 import edu.vku.lancord.client.media.VoiceRecorder;
 import edu.vku.lancord.client.ui.v2.app.FileStore;
+import javafx.animation.PauseTransition;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
@@ -13,6 +14,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.FileChooser;
+import javafx.util.Duration;
 
 import java.io.File;
 import java.io.IOException;
@@ -20,6 +22,7 @@ import java.util.function.Consumer;
 
 public class MessageComposer extends VBox {
     @FXML private StackPane drawerHost;
+    @FXML private HBox emojiPreviewBar;
     @FXML private HBox inputBar;
     @FXML private IconButton emojiBtn;
     @FXML private IconButton stickerBtn;
@@ -33,6 +36,11 @@ public class MessageComposer extends VBox {
     private Consumer<String> onSendStickerCallback;
     private Consumer<File> onAttachCallback;
     private Consumer<File> onVoiceCallback;
+    private Consumer<Boolean> onTypingChangedCallback;
+
+    private boolean typingActive = false;
+    private long lastTypingSentMs = 0L;
+    private final PauseTransition typingIdleTimer = new PauseTransition(Duration.millis(2500));
 
     private EmojiPicker emojiPicker;
     private StickerPicker stickerPicker;
@@ -82,18 +90,72 @@ public class MessageComposer extends VBox {
         this.onVoiceCallback = callback;
     }
 
+    /** Callback throttle & edge-triggered cho TYPING_START / TYPING_STOP. */
+    public void setOnTypingChanged(Consumer<Boolean> callback) {
+        this.onTypingChangedCallback = callback;
+    }
+
+    public void stopTypingNow() {
+        typingIdleTimer.stop();
+        if (typingActive) {
+            typingActive = false;
+            lastTypingSentMs = 0L;
+            if (onTypingChangedCallback != null) {
+                onTypingChangedCallback.accept(false);
+            }
+        }
+    }
+
     public void insertEmoji(String emoji) {
         textField.appendText(emoji);
         textField.requestFocus();
     }
 
+    private void updateEmojiPreview(String text) {
+        if (emojiPreviewBar == null) {
+            return;
+        }
+        if (text != null && !text.isEmpty() && EmojiRenderer.containsSupportedEmoji(text)) {
+            javafx.scene.text.TextFlow flow = EmojiRenderer.buildRichTextFlow(text, null, 18.0);
+            for (Node child : flow.getChildren()) {
+                if (child instanceof javafx.scene.text.Text t) {
+                    t.setStyle("-fx-fill: -zc-text-primary; -fx-font-size: 13.5px;");
+                }
+            }
+            emojiPreviewBar.getChildren().setAll(flow);
+            emojiPreviewBar.setVisible(true);
+            emojiPreviewBar.setManaged(true);
+        } else {
+            emojiPreviewBar.getChildren().clear();
+            emojiPreviewBar.setVisible(false);
+            emojiPreviewBar.setManaged(false);
+        }
+    }
+
     private void setupInteractions() {
+        typingIdleTimer.setOnFinished(e -> stopTypingNow());
+
         textField.textProperty().addListener((obs, oldVal, newVal) -> {
             boolean hasText = (newVal != null && !newVal.trim().isEmpty());
             micBtn.setVisible(!hasText);
             micBtn.setManaged(!hasText);
             sendBtn.setVisible(hasText);
             sendBtn.setManaged(hasText);
+            updateEmojiPreview(newVal);
+
+            if (hasText) {
+                typingIdleTimer.playFromStart();
+                long now = System.currentTimeMillis();
+                if (!typingActive || (now - lastTypingSentMs) >= 3000L) {
+                    typingActive = true;
+                    lastTypingSentMs = now;
+                    if (onTypingChangedCallback != null) {
+                        onTypingChangedCallback.accept(true);
+                    }
+                }
+            } else {
+                stopTypingNow();
+            }
         });
 
         textField.setOnKeyPressed(e -> {
@@ -115,6 +177,10 @@ public class MessageComposer extends VBox {
         String text = textField.getText();
         if (text != null && !text.trim().isEmpty()) {
             String msg = text.trim();
+            // Reset ngầm trước khi clear để không gửi TYPING_STOP thừa trước gói SEND_DM/SEND_GROUP_MSG.
+            typingIdleTimer.stop();
+            typingActive = false;
+            lastTypingSentMs = 0L;
             textField.clear();
             closeDrawer();
             if (onSendCallback != null) {

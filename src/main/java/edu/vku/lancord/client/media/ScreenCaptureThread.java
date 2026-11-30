@@ -18,11 +18,16 @@ public class ScreenCaptureThread extends Thread {
     private volatile boolean running;
     private Robot robot;
     private final Rectangle screenRect;
+    private volatile java.util.function.Consumer<BufferedImage> localFrameListener;
 
     public ScreenCaptureThread(UDPStreamSender sender) throws AWTException {
         this.sender     = sender;
         this.robot      = new Robot();
         this.screenRect = new Rectangle(Toolkit.getDefaultToolkit().getScreenSize());
+    }
+
+    public void setLocalFrameListener(java.util.function.Consumer<BufferedImage> listener) {
+        this.localFrameListener = listener;
     }
 
     public void run() {
@@ -34,6 +39,10 @@ public class ScreenCaptureThread extends Thread {
             BufferedImage screenshot = robot.createScreenCapture(screenRect);
             // Scale down to 1280x720 to reduce data size
             BufferedImage scaled = scaleImage(screenshot, 1280, 720);
+            var listener = this.localFrameListener;
+            if (listener != null) {
+                listener.accept(scaled);
+            }
             byte[] jpeg      = toJpeg(scaled, JPEG_QUALITY);
             boolean keyframe = (frameIndex % 20 == 0);
             try {

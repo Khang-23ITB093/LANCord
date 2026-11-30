@@ -118,19 +118,34 @@ public class TCPConnection {
         java.net.InetAddress addr = socket.getLocalAddress();
         if (addr != null && addr.isLoopbackAddress()) {
             try {
+                java.net.InetAddress fallback = null;
                 java.util.Enumeration<java.net.NetworkInterface> interfaces = java.net.NetworkInterface.getNetworkInterfaces();
                 while (interfaces.hasMoreElements()) {
                     java.net.NetworkInterface ni = interfaces.nextElement();
                     if (ni.isLoopback() || !ni.isUp() || ni.isVirtual()) continue;
-                    String name = ni.getName().toLowerCase();
-                    if (name.contains("vbox") || name.contains("vmware") || name.contains("wsl") || name.contains("docker")) continue;
+                    String name = (ni.getName() + " " + ni.getDisplayName()).toLowerCase();
+                    if (name.contains("vbox") || name.contains("vmware") || name.contains("wsl")
+                            || name.contains("docker") || name.contains("hyper-v")
+                            || name.contains("vethernet") || name.contains("tailscale")
+                            || name.contains("radmin") || name.contains("hamachi")
+                            || name.contains("zerotier") || name.contains("tap") || name.contains("tun")) {
+                        continue;
+                    }
                     java.util.Enumeration<java.net.InetAddress> addresses = ni.getInetAddresses();
                     while (addresses.hasMoreElements()) {
                         java.net.InetAddress ia = addresses.nextElement();
                         if (ia instanceof java.net.Inet4Address) {
-                            return ia;
+                            if (ia.isSiteLocalAddress()) {
+                                return ia;
+                            }
+                            if (fallback == null) {
+                                fallback = ia;
+                            }
                         }
                     }
+                }
+                if (fallback != null) {
+                    return fallback;
                 }
             } catch (java.net.SocketException e) {
                 System.err.println("[TCP] Không đọc được danh sách NIC: " + e.getMessage());

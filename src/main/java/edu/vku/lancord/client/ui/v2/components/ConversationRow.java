@@ -36,9 +36,8 @@ public class ConversationRow extends HBox {
 
     public void setConversation(ConversationItem item) {
         this.conversation = item;
-        avatarView.setUser(item.getTitle(), item.getAvatarPath());
-
         boolean isDm = "DM".equalsIgnoreCase(item.getContextType());
+        avatarView.setUser(isDm ? item.getContextId() : 0, item.getTitle(), item.getAvatarPath());
         avatarView.setShowStatus(isDm);
         if (isDm) {
             avatarView.setOnline(item.isOnline());

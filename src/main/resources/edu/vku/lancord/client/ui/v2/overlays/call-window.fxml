@@ -4,6 +4,7 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
@@ -19,29 +20,33 @@
     <!-- Top Window Title Bar -->
     <HBox alignment="CENTER_LEFT" spacing="12" style="-fx-padding: 12 20; -fx-background-color: #1F2937;">
         <Label fx:id="titleLabel" text="Alice Nguyen" style="-fx-text-fill: white; -fx-font-weight: 700; -fx-font-size: 14px;" />
-        <Label text="●" style="-fx-text-fill: #10B981; -fx-font-size: 10px;" />
-        <Label fx:id="timerLabel" text="04:12" style="-fx-text-fill: #9CA3AF; -fx-font-size: 13px; -fx-font-family: monospace;" />
+        <Label fx:id="statusDot" text="●" style="-fx-text-fill: #10B981; -fx-font-size: 10px;" />
+        <Label fx:id="timerLabel" text="00:00" style="-fx-text-fill: #9CA3AF; -fx-font-size: 13px; -fx-font-family: monospace;" />
         <Region HBox.hgrow="ALWAYS" />
         <IconButton fx:id="minimizeBtn" />
         <IconButton fx:id="closeBtn" />
     </HBox>
 
     <!-- Video Stage Area -->
-    <StackPane VBox.vgrow="ALWAYS" style="-fx-background-color: #030712;">
-        <!-- Remote Stream Main View -->
-        <VBox alignment="CENTER" spacing="16">
+    <StackPane fx:id="videoStage" VBox.vgrow="ALWAYS" style="-fx-background-color: #030712;">
+        <!-- Remote Video Frame -->
+        <ImageView fx:id="remoteVideoView" preserveRatio="true" visible="false" managed="false" />
+
+        <!-- Remote Stream Placeholder -->
+        <VBox fx:id="remotePlaceholder" alignment="CENTER" spacing="16">
             <AvatarView fx:id="remoteAvatar" />
             <Label fx:id="remoteNameLabel" text="Alice Nguyen (LIVE)" style="-fx-text-fill: white; -fx-font-size: 16px; -fx-font-weight: 600;" />
-            <Label text="720p · 30fps · Low-latency LAN" style="-fx-text-fill: #6B7280; -fx-font-size: 12px;" />
+            <Label fx:id="qualityLabel" text="720p · 30fps · Low-latency LAN" style="-fx-text-fill: #6B7280; -fx-font-size: 12px;" />
         </VBox>
 
-        <!-- Self Preview (PiP Bottom-Right 160x100) -->
+        <!-- Self Preview (PiP Bottom-Right 180x110) -->
         <StackPane fx:id="pipBox" StackPane.alignment="BOTTOM_RIGHT" prefWidth="180" prefHeight="110" maxWidth="180" maxHeight="110"
                    style="-fx-background-color: #1F2937; -fx-background-radius: 8px; -fx-border-color: #0068FF; -fx-border-radius: 8px; -fx-border-width: 2px;">
             <StackPane.margin>
                 <Insets right="20" bottom="20" />
             </StackPane.margin>
-            <VBox alignment="CENTER" spacing="4">
+            <ImageView fx:id="selfVideoView" fitWidth="176" fitHeight="106" preserveRatio="true" visible="false" managed="false" />
+            <VBox fx:id="pipPlaceholder" alignment="CENTER" spacing="4">
                 <AvatarView fx:id="selfAvatar" />
                 <Label text="You" style="-fx-text-fill: #E5E7EB; -fx-font-size: 11px;" />
             </VBox>

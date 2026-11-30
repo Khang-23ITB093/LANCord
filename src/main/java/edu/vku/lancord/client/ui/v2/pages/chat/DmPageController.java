@@ -2,6 +2,7 @@ package edu.vku.lancord.client.ui.v2.pages.chat;
 
 import edu.vku.lancord.client.ui.v2.components.ChatHeader;
 import edu.vku.lancord.client.ui.v2.components.MessageComposer;
+import edu.vku.lancord.client.ui.v2.components.TypingIndicator;
 import edu.vku.lancord.client.ui.v2.router.Disposable;
 import edu.vku.lancord.client.ui.v2.state.AppState;
 import edu.vku.lancord.common.model.ConversationItem;
@@ -22,6 +23,7 @@ public class DmPageController implements Initializable, Disposable {
     @FXML private ChatHeader header;
     @FXML private ScrollPane scrollPane;
     @FXML private VBox threadBox;
+    @FXML private TypingIndicator typingIndicator;
     @FXML private MessageComposer composer;
 
     private ChatThreadBinder binder;
@@ -36,7 +38,7 @@ public class DmPageController implements Initializable, Disposable {
             return;
         }
 
-        header.setDm(conversation.getTitle(), conversation.getAvatarPath(), conversation.isOnline());
+        header.setDm(conversation.getContextId(), conversation.getTitle(), conversation.getAvatarPath(), conversation.isOnline());
         composer.setPlaceholder("Message " + conversation.getTitle() + "…");
 
         int peerId = conversation.getContextId();
@@ -48,7 +50,8 @@ public class DmPageController implements Initializable, Disposable {
                 edu.vku.lancord.client.ui.v2.media.MediaEngine.get().startDirectCall(peerId, peerName, true));
 
         binder = new ChatThreadBinder("DM", conversation.getContextId(), threadBox, scrollPane, composer)
-                .setShowSenderNames(false);
+                .setShowSenderNames(false)
+                .setTypingIndicator(typingIndicator);
         binder.bind();
         composer.setOnAttach(binder::attach);
         composer.setOnVoiceRecorded(binder::attach);

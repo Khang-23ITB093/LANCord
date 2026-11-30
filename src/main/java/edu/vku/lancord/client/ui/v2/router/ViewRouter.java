@@ -67,6 +67,9 @@ public class ViewRouter {
             Entry previous = stack.peek();
             if (previous != null) {
                 host.getChildren().setAll(previous.node);
+                if (previous.controller instanceof Resumable r) {
+                    r.onResume();
+                }
             }
         });
     }

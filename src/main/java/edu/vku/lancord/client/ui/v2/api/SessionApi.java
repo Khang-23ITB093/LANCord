@@ -12,6 +12,7 @@ public interface SessionApi {
     void signIn(String username, String password, Consumer<Boolean> onSuccess, Consumer<String> onError);
     void signUp(String username, String displayName, String password, Consumer<Boolean> onSuccess, Consumer<String> onError);
     void requestPasswordReset(String username, Consumer<String> onMaskedEmailSent, Consumer<String> onError);
+    void checkPasswordResetCode(String username, String code, Consumer<Boolean> onSuccess, Consumer<String> onError);
     void verifyPasswordReset(String username, String code, String newPassword, Consumer<Boolean> onSuccess, Consumer<String> onError);
     void signOut(Runnable onComplete);
     User getCurrentUser();

@@ -74,6 +74,30 @@ public class ConversationReadRepo {
         return 0;
     }
 
+    /**
+     * ID tin nhắn mới nhất mà phía bên kia đã đọc trong hội thoại.
+     * - DM: bản ghi của chính đối phương ({@code user_id = contextId, context_id = viewerId}).
+     * - GROUP: {@code MAX(last_read_message_id)} của các thành viên khác trong channel.
+     */
+    public static int getPeerLastReadMessageId(String contextType, int viewerId, int contextId) throws SQLException {
+        Connection conn = DatabaseManager.getConnection();
+        if ("DM".equalsIgnoreCase(contextType)) {
+            return getLastReadMessageId(contextId, "DM", viewerId);
+        }
+        String sql = "SELECT COALESCE(MAX(last_read_message_id), 0) FROM conversation_reads "
+                + "WHERE context_type = 'GROUP' AND context_id = ? AND user_id <> ?";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, contextId);
+            stmt.setInt(2, viewerId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
+            }
+        }
+        return 0;
+    }
+
     public static List<ConversationItem> getConversations(int userId) throws SQLException {
         List<ConversationItem> result = new ArrayList<>();
         Connection conn = DatabaseManager.getConnection();

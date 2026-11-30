@@ -19,18 +19,34 @@ public class WebcamCaptureThread extends Thread {
     private volatile boolean running;
     // volatile so stopCapture() on the main thread can see and close this immediately
     private volatile Webcam webcam;
+    private volatile java.util.function.Consumer<BufferedImage> localFrameListener;
+    private volatile java.util.function.Consumer<String> errorListener;
 
     public WebcamCaptureThread(UDPStreamSender sender) {
         this.sender = sender;
         setDaemon(true); // Don't block JVM exit
     }
 
+    public void setLocalFrameListener(java.util.function.Consumer<BufferedImage> listener) {
+        this.localFrameListener = listener;
+    }
+
+    public void setErrorListener(java.util.function.Consumer<String> listener) {
+        this.errorListener = listener;
+    }
+
     @Override
     public void run() {
         running = true;
-        Webcam cam = Webcam.getDefault();
+        Webcam cam;
+        try {
+            cam = Webcam.getDefault();
+        } catch (Exception e) {
+            notifyError("Cannot access webcam: " + e.getMessage());
+            return;
+        }
         if (cam == null) {
-            System.err.println("[WebcamCaptureThread] No webcam found!");
+            notifyError("No webcam found");
             return;
         }
         // Store in volatile field BEFORE opening, so stopCapture() can close it
@@ -48,6 +64,10 @@ public class WebcamCaptureThread extends Thread {
                 long start = System.currentTimeMillis();
                 BufferedImage frame = cam.getImage();
                 if (frame != null) {
+                    var listener = this.localFrameListener;
+                    if (listener != null) {
+                        listener.accept(frame);
+                    }
                     byte[] jpeg = toJpeg(frame, 0.6f);
                     boolean isKeyframe = (frameIndex % 30 == 0);
                     try {
@@ -70,13 +90,28 @@ public class WebcamCaptureThread extends Thread {
                     }
                 }
             }
+        } catch (Exception e) {
+            if (running) {
+                notifyError("Webcam unavailable or in use: " + e.getMessage());
+            }
         } finally {
             // Always close the hardware, no matter how we exit
             Webcam w = webcam;
             if (w != null && w.isOpen()) {
-                w.close();
+                try {
+                    w.close();
+                } catch (Exception ignored) {
+                }
             }
             webcam = null;
+        }
+    }
+
+    private void notifyError(String message) {
+        System.err.println("[WebcamCaptureThread] " + message);
+        var listener = this.errorListener;
+        if (listener != null) {
+            listener.accept(message);
         }
     }
 

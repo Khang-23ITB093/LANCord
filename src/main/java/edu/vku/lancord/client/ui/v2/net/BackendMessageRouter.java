@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import edu.vku.lancord.client.ui.v2.api.CallInvite;
 import edu.vku.lancord.client.ui.v2.api.StreamInfo;
+import edu.vku.lancord.client.ui.v2.app.AvatarRegistry;
 import edu.vku.lancord.client.ui.v2.state.AppState;
 import edu.vku.lancord.common.model.*;
 import edu.vku.lancord.common.protocol.JsonUtil;
@@ -23,20 +24,31 @@ class BackendMessageRouter {
                 JsonNode p = msg.getPayload();
                 switch (msg.getType()) {
                     case LOGIN_RESP, REGISTER_RESP -> {
-                        User u = JsonUtil.treeToValue(p, User.class);
+                        ProfileView u = JsonUtil.treeToValue(p, ProfileView.class);
                         b.setCurrentUser(u);
                         AppState.getInstance().setCurrentUser(u);
+                        if (u != null) {
+                            AvatarRegistry.updateUser(u.getId(), u.getDisplayName(), u.getAvatarPath());
+                        }
+                        b.getAndClearPendingLoginError();
                         Consumer<Boolean> cb = b.getAndClearPendingLoginSuccess();
                         if (cb != null) cb.accept(true);
                     }
                     case PROFILE_UPDATE_RESP -> {
                         ProfileView pv = JsonUtil.treeToValue(p, ProfileView.class);
-                        b.setCurrentUser(pv);
-                        AppState.getInstance().setCurrentUser(pv);
+                        if (b.getCurrentUser() != null) {
+                            b.setCurrentUser(pv);
+                            AppState.getInstance().setCurrentUser(pv);
+                            if (pv != null) {
+                                AvatarRegistry.updateUser(pv.getId(), pv.getDisplayName(), pv.getAvatarPath());
+                            }
+                        }
                         Consumer<ProfileView> avatarCb = b.getAndClearPendingAvatarDone();
                         if (avatarCb != null) {
+                            b.getAndClearPendingAvatarError();
                             avatarCb.accept(pv);
                         } else {
+                            b.getAndClearPendingProfileError();
                             Consumer<ProfileView> cb = b.getAndClearPendingProfileSuccess();
                             if (cb != null) cb.accept(pv);
                         }
@@ -69,6 +81,7 @@ class BackendMessageRouter {
                     }
                     case EMAIL_BIND_SENT -> {
                         String masked = p.hasNonNull("maskedEmail") ? p.get("maskedEmail").asText() : "";
+                        b.getAndClearPendingOtpError();
                         Consumer<String> cb = b.getAndClearPendingOtpSent();
                         if (cb != null) cb.accept(masked);
                     }
@@ -131,12 +144,26 @@ class BackendMessageRouter {
                         AppState.getInstance().addNotification("JOIN_DECISION", "Group request",
                                 approved ? "Your join request was approved" : "Your join request was declined",
                                 "GROUP", groupId);
+                        if (approved) {
+                            b.handleGroupMembershipChanged();
+                        }
                     }
                     case GROUP_KICK_NOTIFY -> {
                         int groupId = p.path("groupId").asInt();
                         String groupName = p.path("groupName").asText("group");
                         AppState.getInstance().addNotification("GROUP", "Removed from group",
                                 "You were removed from " + groupName, "GROUP", groupId);
+                        GroupDetail sel = AppState.getInstance().getSelectedGroup();
+                        if (sel != null && sel.getId() == groupId) {
+                            AppState.getInstance().setSelectedGroup(null);
+                        }
+                        b.handleGroupMembershipChanged();
+                    }
+                    case GROUP_INVITE_RESP -> {
+                        int groupId = p.path("groupId").asInt();
+                        AppState.getInstance().addNotification("GROUP_INVITE", "Group invitation",
+                                "You were added to a group", "GROUP", groupId);
+                        b.handleGroupMembershipChanged();
                     }
                     case GROUP_JOIN_REQUEST_NOTIFY -> {
                         int groupId = p.path("groupId").asInt();
@@ -150,6 +177,29 @@ class BackendMessageRouter {
                             List<ChatMessage> history = JsonUtil.treeToValue(
                                     p.get("messages"), new TypeReference<List<ChatMessage>>() {});
                             cb.accept(history);
+                            int peerLastRead = p.path("peerLastReadMessageId").asInt(0);
+                            if (peerLastRead > 0) {
+                                String ctxType = p.path("type").asText("DM");
+                                int ctxId = p.path("contextId").asInt(0);
+                                int actorId = "DM".equalsIgnoreCase(ctxType) ? ctxId : 0;
+                                ReadReceipt initial = new ReadReceipt(ctxType, ctxId, actorId, peerLastRead, null);
+                                for (Consumer<ReadReceipt> l : b.getReadReceiptListeners()) l.accept(initial);
+                            }
+                        }
+                    }
+                    case TYPING_START, TYPING_STOP -> {
+                        TypingStatus ts = JsonUtil.treeToValue(p, TypingStatus.class);
+                        if (ts != null) {
+                            ts.setTyping(msg.getType() == edu.vku.lancord.common.protocol.MessageType.TYPING_START);
+                            for (Consumer<TypingStatus> l : b.getTypingListeners()) l.accept(ts);
+                        }
+                    }
+                    case MESSAGE_REACTION_NOTIFY -> {
+                        int msgId = p.path("messageId").asInt(0);
+                        if (msgId > 0 && p.has("reactions")) {
+                            List<MessageReaction> reactions = JsonUtil.treeToValue(
+                                    p.get("reactions"), new TypeReference<List<MessageReaction>>() {});
+                            for (var l : b.getReactionListeners()) l.accept(msgId, reactions);
                         }
                     }
                     case GROUP_JOIN_REQUESTS_RESP -> {
@@ -158,6 +208,18 @@ class BackendMessageRouter {
                             List<JoinRequestItem> requests = JsonUtil.treeToValue(
                                     p.get("requests"), new TypeReference<List<JoinRequestItem>>() {});
                             cb.accept(requests);
+                        }
+                    }
+                    case CHANNEL_LIST_RESP -> {
+                        int groupId = p.path("groupId").asInt();
+                        if (p.has("channels")) {
+                            List<ChannelItem> channels = JsonUtil.treeToValue(
+                                    p.get("channels"), new TypeReference<List<ChannelItem>>() {});
+                            GroupDetail sel = AppState.getInstance().getSelectedGroup();
+                            if (sel != null && sel.getId() == groupId) {
+                                sel.setChannels(channels);
+                            }
+                            b.handleChannelListUpdated(groupId, channels);
                         }
                     }
                     case CHANNEL_CREATE -> {
@@ -171,6 +233,7 @@ class BackendMessageRouter {
                         if (cb != null && p.hasNonNull("id")) {
                             b.loadGroupDetail(p.get("id").asInt(), cb);
                         }
+                        b.handleGroupMembershipChanged();
                     }
                     case READ_RECEIPT -> {
                         ReadReceipt rr = JsonUtil.treeToValue(p, ReadReceipt.class);
@@ -185,9 +248,28 @@ class BackendMessageRouter {
                     }
                     case ONLINE_USERS_UPDATE -> {
                         Set<Integer> online = new HashSet<>();
+                        User me = AppState.getInstance().getCurrentUser();
                         if (p.isArray()) {
                             for (JsonNode n : p) {
-                                if (n.has("id")) online.add(n.get("id").asInt());
+                                if (!n.has("id")) continue;
+                                int uid = n.get("id").asInt();
+                                online.add(uid);
+                                String dn = n.hasNonNull("displayName") ? n.get("displayName").asText()
+                                        : (n.hasNonNull("username") ? n.get("username").asText() : null);
+                                String ap = n.hasNonNull("avatarPath") ? n.get("avatarPath").asText() : null;
+                                AvatarRegistry.updateUser(uid, dn, ap);
+
+                                for (ConversationItem c : AppState.getInstance().getConversations()) {
+                                    if ("DM".equalsIgnoreCase(c.getContextType()) && c.getContextId() == uid) {
+                                        if (ap != null) c.setAvatarPath(ap);
+                                        if (dn != null && !dn.isBlank()) c.setTitle(dn);
+                                        c.setOnline(true);
+                                    }
+                                }
+                                if (me != null && uid == me.getId()) {
+                                    if (ap != null) me.setAvatarPath(ap);
+                                    if (dn != null && !dn.isBlank()) me.setDisplayName(dn);
+                                }
                             }
                         }
                         for (Consumer<Set<Integer>> l : b.getOnlineUsersListeners()) l.accept(online);
@@ -215,14 +297,40 @@ class BackendMessageRouter {
                     }
                     case GROUP_JOIN_RESP -> {
                         Consumer<String> cb = b.getAndClearPendingGroupJoin();
+                        String status = p.hasNonNull("status") ? p.get("status").asText("JOINED") : "JOINED";
                         if (cb != null) {
-                            String status = p.hasNonNull("status") ? p.get("status").asText("JOINED") : "JOINED";
                             cb.accept(status);
+                        }
+                        if ("JOINED".equalsIgnoreCase(status)) {
+                            b.handleGroupMembershipChanged();
                         }
                     }
                     case ROOM_STATE -> {
                         JsonNode rsn = p.has("roomState") ? p.get("roomState") : p;
                         RoomState rs = JsonUtil.treeToValue(rsn, RoomState.class);
+                        if (p.hasNonNull("multicastIp")) {
+                            int chId = p.path("channelId").asInt(rs != null ? rs.getChannelId() : 0);
+                            String ip = p.get("multicastIp").asText();
+                            // Chỉ lấy senderId của chính mình (tránh bị broadcast join của người khác ghi đè!).
+                            int mySid = 0;
+                            User me = AppState.getInstance().getCurrentUser();
+                            if (me != null && rs != null && rs.getParticipants() != null) {
+                                for (RoomParticipant part : rs.getParticipants()) {
+                                    if (part.getUserId() == me.getId()) {
+                                        mySid = part.getSenderId();
+                                        break;
+                                    }
+                                }
+                            }
+                            if (mySid > 0) {
+                                edu.vku.lancord.client.ui.v2.media.MediaEngine.get().setRoomTransport(chId, ip, mySid);
+                            } else if (rs != null && p.has("senderId") && edu.vku.lancord.client.ui.v2.media.MediaEngine.get().getMyRoomSenderId() == 0) {
+                                int fallbackSid = p.path("senderId").asInt(0);
+                                if (fallbackSid > 0) {
+                                    edu.vku.lancord.client.ui.v2.media.MediaEngine.get().setRoomTransport(chId, ip, fallbackSid);
+                                }
+                            }
+                        }
                         Consumer<RoomState> cb = b.getAndClearPendingRoomState();
                         if (cb != null) cb.accept(rs);
                         for (Consumer<RoomState> l : b.getRoomStateListeners()) l.accept(rs);
@@ -236,6 +344,10 @@ class BackendMessageRouter {
                                 p.path("callerName").asText("Caller"),
                                 p.path("withVideo").asBoolean(false));
                         b.handleCallInvite(invite);
+                    }
+                    case CALL_REJECTED -> {
+                        String receiverName = p.path("receiverName").asText("User");
+                        b.handleCallRejected(receiverName);
                     }
                     case STREAM_STARTED -> {
                         StreamInfo info = new StreamInfo();
@@ -259,19 +371,25 @@ class BackendMessageRouter {
                         String err = p.isTextual() ? p.asText() : (p.has("message") ? p.get("message").asText() : p.toString());
                         Consumer<String> errAvatar = b.getAndClearPendingAvatarError();
                         if (errAvatar != null) {
+                            b.getAndClearPendingAvatarDone();
                             errAvatar.accept(err);
                             break;
                         }
                         Consumer<String> errLogin = b.getAndClearPendingLoginError();
                         if (errLogin != null) {
+                            b.getAndClearPendingLoginSuccess();
                             errLogin.accept(err);
                         } else {
                             Consumer<String> errProfile = b.getAndClearPendingProfileError();
                             if (errProfile != null) {
+                                b.getAndClearPendingProfileSuccess();
                                 errProfile.accept(err);
                             } else {
                                 Consumer<String> errOtp = b.getAndClearPendingOtpError();
-                                if (errOtp != null) errOtp.accept(err);
+                                if (errOtp != null) {
+                                    b.getAndClearPendingOtpSent();
+                                    errOtp.accept(err);
+                                }
                             }
                         }
                     }

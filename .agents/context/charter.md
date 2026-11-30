@@ -50,8 +50,8 @@ Các máy trong cùng mạng LAN kết nối, trò chuyện và chia sẻ màn h
 
 ## 5. Skills
 
-- **Installed:** `living-docs-governance`, `architecture-decision-records`, `change-impact`, `security-review`, `mysql-patterns` (xem `.agents/skills/REGISTRY.md`).
-- **Available on demand (global):** `codegraph`, `mistake-memory`, `orimise-deep-planning`, `multi-model-orchestration`, `git-clean-workflow`, `project-charter`.
+- **Installed:** `codegraph`, `living-docs-governance`, `architecture-decision-records`, `change-impact`, `security-review`, `mysql-patterns` (xem `.agents/skills/REGISTRY.md`).
+- **Available on demand (global):** `mistake-memory`, `orimise-deep-planning`, `multi-model-orchestration`, `git-clean-workflow`, `project-charter`.
 - **Recommended, not installed:** không có. `java-coding-standards` bị loại vì viết cho Spring/Quarkus — dự án không dùng cả hai.
 
 ## Open questions

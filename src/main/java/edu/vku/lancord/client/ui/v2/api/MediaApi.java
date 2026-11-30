@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 public interface MediaApi {
     void joinRoom(int channelId, Consumer<RoomState> done);
     void leaveRoom(int channelId, Runnable done);
+    default void updateRoomMedia(int channelId, boolean camOn, boolean micOn, boolean sharing) {}
     void startStream(int channelId, String type, Consumer<Boolean> done);
     void stopStream(int channelId, Runnable done);
 

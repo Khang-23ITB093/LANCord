@@ -43,6 +43,7 @@ public class FriendsController implements Initializable, Disposable {
     private final List<FriendItem> friends = new ArrayList<>();
     private final List<FriendRequestItem> requests = new ArrayList<>();
     private EventSubscription friendRequestSubscription;
+    private EventSubscription onlineUsersSubscription;
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -55,6 +56,14 @@ public class FriendsController implements Initializable, Disposable {
 
         friendRequestSubscription = BackendProvider.directory().onFriendRequest(request -> {
             requests.add(request);
+            refreshList();
+        });
+        onlineUsersSubscription = BackendProvider.directory().onOnlineUsersUpdate(online -> {
+            for (FriendItem friend : friends) {
+                friend.setOnline(online.contains(friend.getUserId()));
+                friend.setAvatarPath(edu.vku.lancord.client.ui.v2.app.AvatarRegistry.resolveAvatarPath(
+                        friend.getUserId(), friend.getAvatarPath()));
+            }
             refreshList();
         });
 
@@ -161,6 +170,10 @@ public class FriendsController implements Initializable, Disposable {
         if (friendRequestSubscription != null) {
             friendRequestSubscription.close();
             friendRequestSubscription = null;
+        }
+        if (onlineUsersSubscription != null) {
+            onlineUsersSubscription.close();
+            onlineUsersSubscription = null;
         }
     }
 }

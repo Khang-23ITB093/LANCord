@@ -85,6 +85,15 @@ public class SidebarController implements Initializable, Disposable {
             activeGroup = null;
             updateVariant(nv);
         });
+        state.selectedGroupProperty().addListener((o, ov, nv) -> {
+            if (nv != null && AppState.getInstance().getCurrentSection() == NavSection.GROUPS) {
+                activeGroup = nv;
+                updateVariant(NavSection.GROUPS);
+            } else if (nv == null && activeGroup != null) {
+                activeGroup = null;
+                updateVariant(AppState.getInstance().getCurrentSection());
+            }
+        });
         state.disconnectedProperty().addListener((o, ov, dc) -> renderFooter(state.getCurrentUser()));
 
         filterGroup.selectedToggleProperty().addListener((o, ov, nv) -> refreshContent());
@@ -117,10 +126,14 @@ public class SidebarController implements Initializable, Disposable {
             for (ConversationItem item : conversations) {
                 if ("DM".equalsIgnoreCase(item.getContextType())) {
                     item.setOnline(online.contains(item.getContextId()));
+                    item.setAvatarPath(edu.vku.lancord.client.ui.v2.app.AvatarRegistry.resolveAvatarPath(
+                            item.getContextId(), item.getAvatarPath()));
                 }
             }
             for (FriendItem friend : friends) {
                 friend.setOnline(online.contains(friend.getUserId()));
+                friend.setAvatarPath(edu.vku.lancord.client.ui.v2.app.AvatarRegistry.resolveAvatarPath(
+                        friend.getUserId(), friend.getAvatarPath()));
             }
             refreshContent();
         }));
@@ -129,6 +142,16 @@ public class SidebarController implements Initializable, Disposable {
             if (AppState.getInstance().getCurrentSection() == NavSection.FRIENDS) {
                 refreshContent();
             }
+        }));
+        subscriptions.add(BackendProvider.backend().onChannelListUpdated((groupId, channels) -> {
+            if (activeGroup != null && activeGroup.getId() == groupId) {
+                activeGroup.setChannels(channels);
+                renderGroupChannels(activeGroup);
+            }
+        }));
+        subscriptions.add(BackendProvider.backend().onGroupMembershipChanged(() -> {
+            loadMyGroups();
+            loadConversations();
         }));
     }
 
@@ -153,7 +176,7 @@ public class SidebarController implements Initializable, Disposable {
         footerStatus.setStyle(disconnected ? "-fx-text-fill: -zc-danger;" : "-fx-text-fill: -zc-success;");
         if (user != null) {
             footerUsername.setText(user.getDisplayName() != null ? user.getDisplayName() : user.getUsername());
-            footerAvatar.setUser(user.getDisplayName(), user.getAvatarPath());
+            footerAvatar.setUser(user.getId(), user.getDisplayName(), user.getAvatarPath());
         }
     }
 
@@ -332,10 +355,20 @@ public class SidebarController implements Initializable, Disposable {
     private void renderGroups() {
         conversationList.getChildren().clear();
         addSectionHeader("MY GROUPS");
+        String q = searchQuery();
         for (GroupSummary group : myGroups) {
+            if (!q.isEmpty() && !contains(group.getName(), q)) {
+                continue;
+            }
             conversationList.getChildren().add(createItemRow(group.getName(),
                     group.getMemberCount() + " members", false, () -> openGroup(group.getId())));
         }
+        addSectionHeader("EXPLORE");
+        conversationList.getChildren().add(createMenuRow("search", "Discover Groups", () -> {
+            if (ViewRouter.getMainRouter() != null) {
+                ViewRouter.getMainRouter().navigate(Route.GROUPS_DISCOVER, null);
+            }
+        }));
     }
 
     private void openGroup(int groupId) {
@@ -351,6 +384,11 @@ public class SidebarController implements Initializable, Disposable {
 
     private void renderGroupChannels(GroupDetail group) {
         conversationList.getChildren().clear();
+        conversationList.getChildren().add(createMenuRow("arrow-left", "All Groups", () -> {
+            activeGroup = null;
+            AppState.getInstance().setSelectedGroup(null);
+            updateVariant(NavSection.GROUPS);
+        }));
         addSectionHeader("TEXT CHANNELS");
         for (ChannelItem channel : group.getChannels()) {
             if (!"TEXT".equalsIgnoreCase(channel.getKind())) {
@@ -370,6 +408,11 @@ public class SidebarController implements Initializable, Disposable {
             conversationList.getChildren().add(row);
         }
         addSectionHeader("COMMUNITY");
+        conversationList.getChildren().add(createMenuRow("plus", "Create Channel / Room", () -> {
+            if (ViewRouter.getMainRouter() != null) {
+                ViewRouter.getMainRouter().push(Route.CREATE_ROOM, null);
+            }
+        }));
         conversationList.getChildren().add(createMenuRow("info", "Group Details", () -> {
             if (ViewRouter.getMainRouter() != null) {
                 ViewRouter.getMainRouter().push(Route.GROUP_MANAGE, null);

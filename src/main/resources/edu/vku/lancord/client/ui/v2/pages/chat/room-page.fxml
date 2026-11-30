@@ -13,6 +13,7 @@
 <?import javafx.scene.layout.VBox?>
 <?import edu.vku.lancord.client.ui.v2.components.ChatHeader?>
 <?import edu.vku.lancord.client.ui.v2.components.MessageComposer?>
+<?import edu.vku.lancord.client.ui.v2.components.TypingIndicator?>
 
 <VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="edu.vku.lancord.client.ui.v2.pages.chat.RoomPageController"
@@ -34,11 +35,11 @@
             <!-- Bottom Media Control Bar -->
             <HBox alignment="CENTER" spacing="14" prefHeight="56"
                   style="-fx-background-color: #1F2937; -fx-background-radius: 28px; -fx-padding: 0 20px; -fx-max-width: 320px;">
-                <ToggleButton fx:id="micBtn" styleClass="rail-btn" />
-                <ToggleButton fx:id="camBtn" styleClass="rail-btn" />
-                <ToggleButton fx:id="screenBtn" styleClass="rail-btn" />
-                <Button fx:id="hangupBtn" styleClass="btn-danger" prefWidth="40" prefHeight="40" minWidth="40" minHeight="40"
-                        style="-fx-background-radius: 20px; -fx-padding: 0; -fx-alignment: CENTER;" />
+                <ToggleButton fx:id="micBtn" styleClass="room-ctrl-btn" />
+                <ToggleButton fx:id="camBtn" styleClass="room-ctrl-btn" />
+                <ToggleButton fx:id="screenBtn" styleClass="room-ctrl-btn" />
+                <Button fx:id="hangupBtn" styleClass="btn-danger" prefWidth="42" prefHeight="42" minWidth="42" minHeight="42"
+                        style="-fx-background-radius: 21px; -fx-padding: 0; -fx-alignment: CENTER;" />
             </HBox>
         </VBox>
 
@@ -52,6 +53,7 @@
                         style="-fx-background: -zc-canvas; -fx-background-color: -zc-canvas; -fx-padding: 0; -fx-border-width: 0;">
                 <VBox fx:id="sideChatThread" spacing="6" style="-fx-background-color: -zc-canvas; -fx-padding: 12px 0;" />
             </ScrollPane>
+            <TypingIndicator fx:id="sideTypingIndicator" />
             <MessageComposer fx:id="sideComposer" />
         </VBox>
     </HBox>

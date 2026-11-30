@@ -18,6 +18,8 @@ public class UserRepo {
                     user.setId(rs.getInt("id"));
                     user.setUsername(rs.getString("username"));
                     user.setPasswordHash(rs.getString("password_hash"));
+                    user.setDisplayName(rs.getString("display_name"));
+                    user.setAvatarPath(rs.getString("avatar_path"));
                     user.setCreatedAt(rs.getTimestamp("created_at"));
                     return user;
                 }

@@ -511,3 +511,196 @@ next:
   3. Trien khai R10 (Polish & Don dep: CSS polish, don dep MockData/MockBackend).
 verify: build-ok (`.\mvnw.cmd clean package -DskipTests` = BUILD SUCCESS trong 40s, target/LANCord.jar, 0 compiler errors, 159 Java source files).
 ngoài-repo: none
+
+
+## antigravity · 2026-11-25T16:56+07:00 · task: ui-v2-r9-call-ui
+status: in-progress
+doing: Triển khai R9 Call UI theo mẫu overlay-call-window.png & overlay-incoming-call.png (thay thế Stage tạm và Alert).
+files: MediaEngine.java, CallWindow.java, call-window.fxml, IncomingCallOverlay.java, AppShellController.java, AudioCaptureThread.java, WebcamCaptureThread.java, ScreenCaptureThread.java
+next:
+  1. Thêm mute/preview hooks vào AudioCaptureThread, WebcamCaptureThread, ScreenCaptureThread
+  2. Nâng cấp MediaEngine (tích hợp Route.CALL_WINDOW, frame listeners, toggle mic/cam/share)
+  3. Hoàn thiện CallWindow & call-window.fxml (timer, remote/PiP ImageView, toggles)
+  4. Nối IncomingCallOverlay vào AppShellController thay cho Alert
+  5. Build package, sync CodeGraph và kiểm thử
+verify: chưa chạy
+ngoài-repo: none
+
+
+## antigravity · 2026-11-25T16:58+07:00 · task: ui-v2-r9-call-ui — kết thúc
+status: done
+doing: Hoàn thành R9 Call UI theo mẫu overlay-call-window.png & overlay-incoming-call.png; tích hợp CodeGraph v1.6.4 vào quy trình và skills-repo.
+files: sửa MediaEngine.java, CallWindow.java, call-window.fxml, IncomingCallOverlay.java, AppShellController.java, AudioCaptureThread.java, WebcamCaptureThread.java, ScreenCaptureThread.java, AGENTS.md, .agents/context/charter.md, .agents/skills/REGISTRY.md, PROGRESS.md, WORKLOG.md; thêm .agents/skills/codegraph/SKILL.md
+next:
+  1. Kiểm thử cuộc gọi 2 client thật trên mạng LAN (DM video/voice call, incoming call overlay, mute mic, toggle cam/share screen, PiP).
+  2. Triển khai R8 (Media inline trong chat) và R10 (Polish & dọn MockData/MockBackend) nếu cần.
+verify: build-ok (`.\mvnw.cmd clean package -DskipTests` = BUILD SUCCESS trong 10.916s, tạo `target/LANCord.jar`) + `codegraph sync` synced 7 files (282 nodes).
+ngoài-repo: Đã nâng cấp `codegraph` CLI v1.6.4 và commit cập nhật skill trong `E:\Program Files\AI Skills\skills-repo` (`b1c2ae6`).
+
+
+## antigravity · 2026-11-25T17:12+07:00 · task: fix-call-flow-and-chat-media
+status: in-progress
+doing: Thực thi plan đã duyệt (R8 + R9) — sửa luồng gọi 2 chiều (overlayHost, lọc self-echo, CALL_REJECTED, DM STREAM_STOP, Room media) và nâng cấp Ảnh/Video/Audio inline trong chat tương đương UI v1.
+files: ClientHandler.java, WebcamCaptureThread.java, NetworkBackend.java, BackendMessageRouter.java, FileStore.java, FileApi.java, app-shell.fxml, AppShellController.java, IncomingCallOverlay.java, call-window.fxml, CallWindow.java, MediaEngine.java, RoomPageController.java, MediaViewerV2.java, ChatImageCard.java, chat-image-card.fxml, ChatAudioCard.java, chat-audio-card.fxml, ChatVideoCard.java, chat-video-card.fxml, ChatThreadBinder.java
+next:
+  1. Cập nhật Server (ClientHandler), WebcamCaptureThread, FileStore, FileApi, NetworkBackend, BackendMessageRouter
+  2. Cập nhật app-shell.fxml, AppShellController, IncomingCallOverlay, CallWindow, MediaEngine, RoomPageController
+  3. Tạo MediaViewerV2, ChatVideoCard; nâng cấp ChatImageCard, ChatAudioCard, ChatThreadBinder
+  4. Build clean package, sync CodeGraph và kiểm thử
+verify: chưa chạy
+ngoài-repo: none
+
+
+## antigravity · 2026-11-25T17:17+07:00 · task: fix-call-flow-and-chat-media — kết thúc
+status: done
+doing: Hoàn thành kế hoạch R8+R9 — sửa luồng gọi 2 chiều (overlayHost, IncomingCallOverlay handler sync, lọc self-echo multicast, CALL_REJECTED, DM STREAM_STOP, Room media) và nâng cấp Ảnh/Audio/Video inline + MediaViewerV2 + sắp xếp timeline chat theo thời gian thực.
+files: sửa ClientHandler.java, WebcamCaptureThread.java, NetworkBackend.java, BackendMessageRouter.java, FileStore.java, FileApi.java, app-shell.fxml, AppShellController.java, call-window.fxml, CallWindow.java, MediaEngine.java, RoomPageController.java, ChatBubble.java, ChatImageCard.java, chat-image-card.fxml, ChatAudioCard.java, chat-audio-card.fxml, ChatThreadBinder.java, PROGRESS.md, WORKLOG.md; tạo MediaViewerV2.java, ChatVideoCard.java, chat-video-card.fxml
+next:
+  1. Khởi động lại server (`run-server.bat`) để nạp bản sửa `ClientHandler.handleStreamStop`.
+  2. Chạy 2 client (`run-client-v2.bat`) nghiệm thu toàn bộ luồng gọi DM, Group Room, và Ảnh/Video/Audio trong chat.
+verify: build-ok (`.\mvnw.cmd clean package -DskipTests` = BUILD SUCCESS trong 9.494s, 161 Java source files, tạo `target/LANCord.jar`) + `codegraph sync` synced thành công.
+ngoài-repo: none
+
+
+## antigravity · 2026-11-25T17:49+07:00 · task: ui-polish-call-log-explorer-and-group-room
+status: in-progress
+doing: Triển khai plan đã duyệt — (A) sửa ChatVideoCard layout & icon maximize, thêm ChatCallCard kiểu Zalo sau cuộc gọi, nâng cấp ChatFileCard kiểu Zalo + Show in File Explorer; (B) hoàn thiện Group & Room đa kênh động + tối ưu đa máy mạng LAN.
+files: .agents/context/architecture.md, docs/flows/message-catalog.md, MessageType.java, GroupHandler.java, ClientHandler.java, TCPConnection.java, Icon.java, chat-video-card.fxml, ChatVideoCard.java, chat-call-card.fxml, ChatCallCard.java, chat-file-card.fxml, ChatFileCard.java, FileStore.java, ChatBubble.java, ChatThreadBinder.java, MediaEngine.java, GroupCard.java, DiscoverGroupsController.java, SidebarController.java, GroupPageController.java, ChatHeader.java, CreateGroupDialogController.java, CreateRoomDialogController.java, create-room.fxml, GroupManageController.java, group-manage.fxml, MemberRow.java, NetworkBackend.java, BackendMessageRouter.java, RoomPageController.java
+next:
+  1. Ghi ADR #30 vào architecture.md và kiểm tra ServerRuntime bind LAN
+  2. Phần A: Icon, ChatVideoCard, ChatCallCard, ChatFileCard + FileStore + ChatBubble + ChatThreadBinder + MediaEngine call log
+  3. Phần B (Server + Client): MessageType.ROOM_MEDIA_UPDATE, GroupHandler, NetworkBackend, BackendMessageRouter, GroupCard, Sidebar, Dialogs, GroupManage, RoomPageController
+  4. Cập nhật docs/flows/message-catalog.md, build package, sync CodeGraph & Walkthrough
+verify: chưa chạy
+ngoài-repo: none
+
+
+## antigravity · 2026-11-25T17:58+07:00 · task: ui-polish-call-log-explorer-and-group-room — kết thúc
+status: done
+doing: Hoàn thành (A) sửa layout thanh điều khiển & icon maximize ChatVideoCard, thêm ChatCallCard kiểu Zalo sau cuộc gọi, nâng cấp ChatFileCard kiểu Zalo + Show in File Explorer; (B) sửa GroupCard join thật, Sidebar All Groups + sync realtime, Create Text Channel/Room động, Invite/Leave/Settings Policy, Room đa kênh + ROOM_MEDIA_UPDATE, tối ưu lọc NIC LAN đa máy.
+files: sửa .agents/context/architecture.md (ADR #31), docs/flows/message-catalog.md, MessageType.java, GroupHandler.java, ClientHandler.java, TCPConnection.java, Icon.java, chat-video-card.fxml, chat-file-card.fxml, ChatFileCard.java, FileStore.java, ChatBubble.java, ChatThreadBinder.java, MediaEngine.java, MediaApi.java, GroupCard.java, SidebarController.java, GroupPageController.java, ChatHeader.java, CreateGroupDialogController.java, CreateRoomDialogController.java, create-room.fxml, GroupManageController.java, group-manage.fxml, MemberRow.java, NetworkBackend.java, BackendMessageRouter.java, RoomPageController.java, WORKLOG.md, PROGRESS.md; tạo chat-call-card.fxml, ChatCallCard.java
+next:
+  1. Khởi động lại Server (`run-server.bat`) để nhận `ROOM_MEDIA_UPDATE` và fix `GroupHandler.handleRoomJoin/Leave`.
+  2. Chạy thử 2 client qua mạng LAN (hoặc 2 cửa sổ `run-client-v2.bat`) kiểm thử Video Card, Call Log Card + Gọi lại, File Card + Show in Explorer, Tạo/Join Group, Tạo Channel/Room và họp nhóm đa máy.
+verify: build-ok (`.\mvnw.cmd clean package -DskipTests` = BUILD SUCCESS trong 10.397s, 162 Java files, 0 errors, tạo `target/LANCord.jar`) + `codegraph sync` synced thành công.
+ngoài-repo: none
+
+## antigravity · 2026-11-25T18:17+07:00 · task: fix-explorer-md-room-chat-voice-lounge-and-avatar-sync
+status: in-progress
+doing: Khắc phục 4 lỗi: (1) mở đúng file trong Explorer + xem trực tiếp MD/TXT trên app; (2) room chat cập nhật tin/file realtime theo groupId; (3) Voice Lounge hiển thị & truyền audio/video/screen + kiểm soát senderId/lifecycle; (4) đồng bộ avatar realtime toàn UI và qua LAN bằng avatar-file:<fileId>.
+files: ChatFileCard.java, MediaViewerV2.java, ClientHandler.java, BackendMessageRouter.java, MediaEngine.java, RoomPageController.java, room-page.fxml, components.css, AccountHandler.java, MessageRepo.java, AvatarRegistry.java, AvatarView.java, SettingsController.java, NetworkBackend.java, SidebarController.java, DmPageController.java, ChatHeader.java
+next:
+  1. Sửa ChatFileCard + MediaViewerV2 (Explorer /select + Text/MD viewer)
+  2. Sửa ClientHandler (room chat/file broadcast theo groupId) + Voice Lounge (BackendMessageRouter, MediaEngine, RoomPageController, room-page.fxml, CSS)
+  3. Sửa đồng bộ avatar LAN & toàn UI (AccountHandler, MessageRepo, ClientHandler, AvatarRegistry, AvatarView, SettingsController, NetworkBackend, BackendMessageRouter, SidebarController, DmPageController)
+  4. Build package, codegraph sync, cập nhật WORKLOG.md, PROGRESS.md, walkthrough.md
+verify: chưa chạy
+ngoài-repo: none
+
+## antigravity · 2026-11-25T18:25+07:00 · task: fix-explorer-md-room-chat-voice-lounge-and-avatar-sync — kết thúc
+status: done
+doing: Hoàn thành sửa 4 lỗi: (1) ChatFileCard mở Explorer bằng PowerShell + env var giữ nguyên /select,"<path>" có dấu cách/tiếng Việt, bổ sung MediaViewerV2.openTextViewer xem trực tiếp .md/.txt trên app; (2) ClientHandler.handleChatMessage & handleFileChunk tra ChannelRepo.getChannel để lấy đúng groupId khi gửi tin/file vào Room; (3) Sửa BackendMessageRouter ROOM_STATE không bị ghi đè senderId, MediaEngine.prepareRoomSession/leaveRoomMediaOnly + RoomPageController gắn localFrameListener & UI nút dark; (4) Server lưu "avatar-file:<fileId>" + broadcastOnlineUsers(), Client bổ sung AvatarRegistry đồng bộ toàn AvatarView qua LAN tức thì.
+files: sửa ChatFileCard.java, MediaViewerV2.java, ClientHandler.java, BackendMessageRouter.java, MediaEngine.java, RoomPageController.java, room-page.fxml, components.css, AccountHandler.java, MessageRepo.java, AvatarView.java, SettingsController.java, NetworkBackend.java, SidebarController.java, ChatHeader.java, DmPageController.java, ConversationRow.java, ChatBubble.java, FriendRow.java, MemberRow.java, CallWindow.java, IncomingCallOverlay.java, AppShellController.java, FriendsController.java, WORKLOG.md, PROGRESS.md; tạo AvatarRegistry.java
+next:
+  1. Khởi động lại Server (`run-server.bat`) để nhận bản vá `ClientHandler`, `AccountHandler`, `MessageRepo`.
+  2. Chạy 2 client trên LAN (hoặc 2 cửa sổ `run-client-v2.bat`) để nghiệm thu thực tế 4 mục vừa sửa.
+verify: build-ok (`.\mvnw.cmd clean package` = BUILD SUCCESS trong 11.433s, tạo `target\LANCord.jar`). Kiểm tra runtime 2 client thực tế: chưa chạy.
+ngoài-repo: none
+
+## antigravity · 2026-11-25T19:39+07:00 · task: email-forgot-pw-typing-reactions-and-read-receipts
+status: in-progress
+doing: Triển khai plan đã duyệt: (1) Sửa Email bind/verify, Quên mật khẩu & Đổi mật khẩu + SMTP env; (2) Typing Indicator (TYPING_START/STOP + cache/throttle chống tải); (3) Reaction 4 cảm xúc (HEART/HAHA/ANGRY/SAD + MySQL message_reactions); (4) Trạng thái Đã gửi / Đã xem trên UI + lịch sử.
+files: .agents/context/architecture.md, schema.sql, 002_reactions.sql, MessageType.java, ChatMessage.java, MessageReaction.java, TypingStatus.java, ReadReceipt.java, VerificationRepo.java, ReactionRepo.java, MessageRepo.java, ConversationReadRepo.java, AccountHandler.java, ConversationHandler.java, ClientHandler.java, ServerManager.java, ServerRuntime.java, MailService.java, ProfileApi.java, ChatApi.java, NetworkBackend.java, BackendMessageRouter.java, MockBackend.java, ResetPasswordController.java, AddEmailDialogController.java, add-email.fxml, ChangePasswordDialogController.java, SettingsController.java, MessageComposer.java, TypingIndicator.java, ChatBubble.java, chat-bubble.fxml, components.css, ChatThreadBinder.java, dm-page.fxml, group-page.fxml, room-page.fxml, DmPageController.java, GroupPageController.java, RoomPageController.java, docs/flows/message-catalog.md
+next:
+  1. Ghi ADR #32, thêm bảng message_reactions + 4 MessageType + model
+  2. Sửa Xác thực Email, Quên/Đổi mật khẩu & SMTP env startup
+  3. Triển khai Typing (anti-overload), Reaction 4 icon, và Đã gửi / Đã xem
+  4. Cập nhật message-catalog.md, build package, codegraph sync, WORKLOG/PROGRESS
+verify: chưa chạy
+ngoài-repo: schema.sql + 002_reactions.sql (ReactionRepo tự chạy CREATE TABLE IF NOT EXISTS lúc runtime)
+
+## antigravity · 2026-11-25T19:48+07:00 · task: email-forgot-pw-typing-reactions-and-read-receipts — kết thúc
+status: done
+doing: Hoàn thành 4 nhóm tính năng theo plan đã duyệt: (1) Sửa VerificationRepo + AccountHandler.handleEmailBindVerify (lưu email từ target), LOGIN_RESP trả ProfileView, ResetPasswordController (nút Resend 60s + quay bước OTP khi sai mã), ChangePasswordDialogController đợi EMAIL_BIND_SENT, SettingsController lắng nghe currentUserProperty, MailService đọc LANCORD_SMTP_* lúc startup; (2) TypingIndicator với cache RAM group/channel TTL 30s + throttle 2s ở ServerManager & 3s/2.5s edge-triggered ở MessageComposer, implicit stop khi gửi tin, 0 DB query/event; (3) Reaction 4 cảm xúc (HEART/HAHA/ANGRY/SAD) lưu bảng message_reactions qua ReactionRepo + quick bar & pills trên ChatBubble; (4) Đã gửi / Đã xem trên tin đi mới nhất (DM + GROUP), trả peerLastReadMessageId khi mở history.
+files: sửa .agents/context/architecture.md (ADR #32), docs/flows/message-catalog.md, schema.sql, MessageType.java, ChatMessage.java, ReadReceipt.java, VerificationRepo.java, MessageRepo.java, ConversationReadRepo.java, AccountHandler.java, ConversationHandler.java, GroupHandler.java, ServerManager.java, ClientHandler.java, ServerMain.java, MailService.java, ServerConsoleController.java, ProfileApi.java, ChatApi.java, NetworkBackend.java, BackendMessageRouter.java, MockBackend.java, ResetPasswordController.java, AddEmailDialogController.java, add-email.fxml, ChangePasswordDialogController.java, SettingsController.java, MessageComposer.java, ChatBubble.java, chat-bubble.fxml, components.css, ChatThreadBinder.java, dm-page.fxml, group-page.fxml, room-page.fxml, DmPageController.java, GroupPageController.java, RoomPageController.java, WORKLOG.md, PROGRESS.md; tạo 002_reactions.sql, MessageReaction.java, TypingStatus.java, ReactionRepo.java, TypingIndicator.java
+next:
+  1. Khởi động lại Server (`run-server.bat`) để nạp `ReactionRepo`, `AccountHandler`, `ConversationHandler`, `ClientHandler`, `ServerManager`.
+  2. Chạy 2 client trên LAN (hoặc 2 cửa sổ `run-client-v2.bat`) để kiểm thử Email/OTP/Quên mật khẩu, Typing, Reaction 4 icon và Đã gửi / Đã xem.
+verify: build-ok (`.\mvnw.cmd clean package` = BUILD SUCCESS trong 10.840s, tạo `target\LANCord.jar`). Kiểm thử runtime 2 client thực tế: chưa chạy.
+ngoài-repo: schema.sql + 002_reactions.sql (ReactionRepo tự chạy CREATE TABLE IF NOT EXISTS khi sử dụng).
+
+## antigravity · 2026-11-25T20:11+07:00 · task: fix-settings-email-sync-wrong-otp-and-reset-password
+status: in-progress
+doing: Sửa 7 lỗi ở luồng Email/OTP/ResetPassword/Settings: Resumable ViewRouter.pop -> SettingsController.onResume, OtpInput lọc số + setOnChanged, otpError label trong add-email.fxml, dọn pending callback NetworkBackend/BackendMessageRouter, verifyOnly cho ResetPassword.
+files: Resumable.java, ViewRouter.java, SettingsController.java, OtpInput.java, add-email.fxml, AddEmailDialogController.java, ChangePasswordDialogController.java, VerificationRepo.java, AccountHandler.java, SessionApi.java, NetworkBackend.java, BackendMessageRouter.java, MockBackend.java, ResetPasswordController.java
+next:
+  1. Tạo Resumable, sửa ViewRouter, SettingsController, OtpInput, AddEmailDialog, ChangePasswordDialog
+  2. Sửa VerificationRepo, AccountHandler, SessionApi, NetworkBackend, BackendMessageRouter, MockBackend, ResetPasswordController
+  3. Build package, codegraph sync, cập nhật WORKLOG/PROGRESS/walkthrough
+verify: chưa chạy
+ngoài-repo: none
+
+## antigravity · 2026-11-25T20:13+07:00 · task: fix-settings-email-sync-wrong-otp-and-reset-password — kết thúc
+status: done
+doing: Hoàn thành sửa 7 lỗi luồng Email/OTP/ResetPassword/Settings: (1) Resumable + ViewRouter.pop() gọi SettingsController.onResume() cập nhật ngay email ở cả tab Profile và Security + Chip.Variant; (2) OtpInput lọc chỉ nhận số + setOnChanged bật/tắt nút Verify; (3) add-email.fxml thêm otpError label + Back từ OTP quay về bước nhập email; (4) ChangePasswordDialogController tô đỏ OtpInput khi sai OTP; (5) NetworkBackend.clearPendingAuthCallbacks() + BackendMessageRouter clear chéo callback lỗi/thành công; (6) AccountHandler.handleEmailBindVerify kiểm tra lại trùng email; (7) VerificationRepo.verifyCodeWithTarget(..., consumeOnSuccess) + ResetPasswordController check OTP thật với server (verifyOnly: true) ở bước 2.
+files: tạo Resumable.java; sửa ViewRouter.java, SettingsController.java, OtpInput.java, add-email.fxml, AddEmailDialogController.java, ChangePasswordDialogController.java, VerificationRepo.java, AccountHandler.java, SessionApi.java, NetworkBackend.java, BackendMessageRouter.java, MockBackend.java, ResetPasswordController.java, WORKLOG.md, PROGRESS.md
+next:
+  1. Khởi động lại Server (`run-server.bat`) để nhận bản vá `VerificationRepo` và `AccountHandler`.
+  2. Test thực tế trên app: Add/Verify Email (thử sai OTP rồi đúng OTP -> kiểm tra Profile & Security), Forgot Password (thử sai OTP ở bước 2 rồi đúng OTP), và Change Password.
+verify: build-ok (`.\mvnw.cmd clean package` = BUILD SUCCESS trong 10.474s, 168 file Java, tạo `target\LANCord.jar`) + `codegraph sync` (Synced 13 changed files). Test UI thực tế: chưa chạy.
+ngoài-repo: none
+
+## antigravity · 2026-11-25T20:15+07:00 · task: google-style-reaction-icons-and-css-token-fix
+status: in-progress
+doing: Tạo ReactionIcon vector màu kiểu Google Noto cho 4 cảm xúc (HEART, HAHA, ANGRY, SAD) thay emoji đơn sắc hệ thống; sửa CSS token -zc-brand -> -zc-blue gây warning ở statusLabel.
+files: ReactionIcon.java, ChatBubble.java, components.css
+next:
+  1. Tạo ReactionIcon.java và cập nhật ChatBubble.java + fix -zc-brand
+  2. Build package, codegraph sync, cập nhật WORKLOG done
+verify: chưa chạy
+ngoài-repo: none
+
+## antigravity · 2026-11-25T20:17+07:00 · task: google-style-reaction-icons-and-css-token-fix — kết thúc
+status: done
+doing: Tạo ReactionIcon.java vẽ vector màu phong cách Google Noto Emoji cho 4 cảm xúc (HEART, HAHA, ANGRY, SAD) thay cho emoji đơn sắc trên JavaFX Windows; gắn vào quickReactBar, ContextMenu và reaction pills trong ChatBubble; sửa CSS token -zc-brand -> -zc-blue ở statusLabel để hết warning console.
+files: tạo ReactionIcon.java; sửa ChatBubble.java, WORKLOG.md
+next:
+  1. Chạy lại ClientV2App để kiểm tra hết warning `-zc-brand` và xem bộ icon reaction màu mới trên thanh hover / pill tin nhắn.
+verify: build-ok (`.\mvnw.cmd clean package` = BUILD SUCCESS trong 10.987s, 169 file Java, tạo `target\LANCord.jar`).
+ngoài-repo: none
+
+## antigravity · 2026-11-25T20:52+07:00 · task: smtp-prefs-typing-displayname-peer-reaction-color-emoji-fonts
+status: in-progress
+doing: Thực hiện 5 mục theo plan đã duyệt: (1) Lưu smtpPass vào Preferences + tự nạp SMTP khi khởi chạy server; (2) UserRepo.findByUsername đọc display_name & avatar_path để Typing hiện đúng displayName; (3) Chặn thả reaction lên tin nhắn của chính mình (UI + server); (4) Tải PNG emoji màu Google Noto + tạo EmojiRenderer cho EmojiPicker & ChatBubble; (5) Tải 4 file BeVietnamPro-*.ttf vào src/main/resources/fonts/.
+files: UserRepo.java, MailService.java, ServerMain.java, ServerConsoleController.java, ClientHandler.java, ChatBubble.java, chat-bubble.fxml, EmojiPicker.java, EmojiRenderer.java, src/main/resources/fonts/*, src/main/resources/edu/vku/lancord/client/ui/v2/emoji/*
+next:
+  1. Tải 4 font BeVietnamPro-*.ttf và bộ PNG emoji màu Google Noto
+  2. Sửa SMTP persistence, UserRepo, ClientHandler self-reaction guard
+  3. Tạo EmojiRenderer, cập nhật EmojiPicker & ChatBubble (TextFlow + peer-only reaction)
+  4. Build package, codegraph sync, cập nhật WORKLOG/PROGRESS/walkthrough
+verify: chưa chạy
+ngoài-repo: none
+
+## ANTIGRAVITY · 2026-11-25T21:02+07:00 · task: smtp-prefs-typing-displayname-peer-reaction-color-emoji-fonts
+status: done
+doing: Hoàn thành 5 cải tiến: lưu smtpPass qua Preferences & auto-apply khi khởi động, fix UserRepo.findByUsername đọc display_name cho typing, chặn reaction tin nhắn chính mình (client+server), tải 480 Noto Color Emoji PNG + EmojiRenderer, và cài 4 font BeVietnamPro-*.ttf
+files: MailService.java, ServerMain.java, ServerConsoleController.java, UserRepo.java, ClientHandler.java, EmojiRenderer.java, EmojiPicker.java, StickerPicker.java, ChatBubble.java, src/main/resources/fonts/BeVietnamPro-*.ttf, src/main/resources/edu/vku/lancord/client/ui/v2/emoji/*.png
+next: người dùng chạy thử Server + Client trên LAN để verify trực quan (chưa chạy manual test sau khi build)
+verify: build-ok (.\mvnw.cmd clean package -> BUILD SUCCESS, 170 source files, 552 resources; codegraph sync -> Synced 10 changed files)
+ngoài-repo: none
+
+## ANTIGRAVITY · 2026-11-25T21:14+07:00 · task: composer-color-emoji-preview
+status: in-progress
+doing: Thêm thanh xem trước emoji có màu (live preview) ngay trên ô nhập tin nhắn trong MessageComposer
+files: message-composer.fxml, MessageComposer.java
+next: 1) Sửa message-composer.fxml và MessageComposer.java 2) Build verify .\mvnw.cmd clean package && codegraph sync
+verify: chưa chạy
+ngoài-repo: none
+
+## ANTIGRAVITY · 2026-11-25T21:15+07:00 · task: composer-color-emoji-preview
+status: done
+doing: Thêm thanh xem trước emoji có màu (live preview) ngay trên ô nhập tin nhắn trong MessageComposer
+files: message-composer.fxml, MessageComposer.java
+next: người dùng chạy thử client kiểm tra trực quan khi gõ/chèn emoji vào ô chat
+verify: build-ok (.\mvnw.cmd clean package -> BUILD SUCCESS, 170 source files; codegraph sync -> Synced 2 changed files)
+ngoài-repo: none

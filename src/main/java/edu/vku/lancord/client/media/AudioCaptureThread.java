@@ -21,10 +21,19 @@ public class AudioCaptureThread extends Thread {
                                                   * CHUNK_MS / 1000);
     private final UDPStreamSender sender;
     private volatile boolean running;
+    private volatile boolean muted;
     private TargetDataLine line;
 
     public AudioCaptureThread(UDPStreamSender sender) {
         this.sender = sender;
+    }
+
+    public void setMuted(boolean muted) {
+        this.muted = muted;
+    }
+
+    public boolean isMuted() {
+        return muted;
     }
 
     public void run() {
@@ -37,7 +46,7 @@ public class AudioCaptureThread extends Thread {
             byte[] buf = new byte[BUFFER_SIZE];
             while (running) {
                 int read = line.read(buf, 0, buf.length);
-                if (read > 0) {
+                if (read > 0 && !muted) {
                     try {
                         sender.sendAudio(Arrays.copyOf(buf, read));
                     } catch (java.net.SocketException e) {

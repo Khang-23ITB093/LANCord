@@ -46,7 +46,9 @@ public class ResetPasswordController implements Initializable {
     private String verifiedUsername = "";
     private String verifiedCode = "";
     private Timeline countdownTimeline;
+    private Timeline resendTimeline;
     private int secondsRemaining = 600; // 10 minutes
+    private int resendRemaining = 60;
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -56,9 +58,11 @@ public class ResetPasswordController implements Initializable {
 
         sendCodeBtn.setOnAction(e -> handleSendCode());
         resetUsernameField.setOnAction(e -> handleSendCode());
+        resendBtn.setOnAction(e -> handleResendCode());
 
-        otpInput.setOnComplete(code -> {
-            verifyCodeBtn.setDisable(code.length() < 6);
+        otpInput.setOnChanged(code -> {
+            hideError();
+            verifyCodeBtn.setDisable(code == null || code.trim().length() != 6);
         });
 
         verifyCodeBtn.setOnAction(e -> handleVerifyCode());
@@ -75,8 +79,10 @@ public class ResetPasswordController implements Initializable {
         if (currentState == State.NEW_PASSWORD) {
             showState(State.OTP);
         } else if (currentState == State.OTP) {
+            stopTimers();
             showState(State.USERNAME);
         } else {
+            stopTimers();
             if (AuthShellController.getInstance() != null) {
                 AuthShellController.getInstance().showSignIn();
             }
@@ -98,8 +104,11 @@ public class ResetPasswordController implements Initializable {
                     verifiedUsername = username;
                     maskedEmailLabel.setText("Sent to " + maskedEmail);
                     ToastLayer.show(Toast.Kind.INFO, "Code Sent", "Verification code sent to " + maskedEmail);
+                    otpInput.clear();
+                    verifyCodeBtn.setDisable(true);
                     showState(State.OTP);
                     startCountdown();
+                    startResendCooldown();
                 },
                 err -> {
                     sendCodeBtn.setDisable(false);
@@ -112,20 +121,51 @@ public class ResetPasswordController implements Initializable {
         );
     }
 
+    private void handleResendCode() {
+        if (verifiedUsername == null || verifiedUsername.isBlank()) {
+            return;
+        }
+        resendBtn.setDisable(true);
+        BackendProvider.session().requestPasswordReset(verifiedUsername,
+            maskedEmail -> {
+                otpInput.clear();
+                verifyCodeBtn.setDisable(true);
+                maskedEmailLabel.setText("Sent to " + maskedEmail);
+                ToastLayer.show(Toast.Kind.INFO, "Code Resent", "New verification code sent to " + maskedEmail);
+                startCountdown();
+                startResendCooldown();
+            },
+            err -> {
+                resendBtn.setDisable(false);
+                showError(err);
+            });
+    }
+
     private void handleVerifyCode() {
         String code = otpInput.getCode();
+
         if (code == null || code.trim().length() != 6) {
             otpInput.setError(true);
             showError("Enter the 6-digit code from your email");
             return;
         }
-        // Server kiểm tra mã ở bước cuối (FORGOT_PASSWORD_VERIFY) nên ở đây chỉ giữ mã lại.
-        verifiedCode = code.trim();
-        if (countdownTimeline != null) {
-            countdownTimeline.stop();
-        }
-        ToastLayer.show(Toast.Kind.INFO, "Code captured", "Now choose a new password");
-        showState(State.NEW_PASSWORD);
+        String cleanCode = code.trim();
+        hideError();
+        verifyCodeBtn.setDisable(true);
+        BackendProvider.session().checkPasswordResetCode(verifiedUsername, cleanCode,
+            ok -> {
+                verifyCodeBtn.setDisable(false);
+                verifiedCode = cleanCode;
+                ToastLayer.show(Toast.Kind.INFO, "Code verified", "Now choose a new password");
+                showState(State.NEW_PASSWORD);
+            },
+            err -> {
+                verifyCodeBtn.setDisable(false);
+                otpInput.setError(true);
+                showError(err);
+                ToastLayer.show(Toast.Kind.ERROR, "Verification", err);
+            }
+        );
     }
 
     private void handleSavePassword() {
@@ -145,6 +185,7 @@ public class ResetPasswordController implements Initializable {
         BackendProvider.session().verifyPasswordReset(verifiedUsername, verifiedCode, newPass,
             success -> {
                 savePasswordBtn.setDisable(false);
+                stopTimers();
                 ToastLayer.show(Toast.Kind.SUCCESS, "Password Reset", "You can now sign in with your new password");
                 if (AuthShellController.getInstance() != null) {
                     AuthShellController.getInstance().showSignIn();
@@ -152,6 +193,11 @@ public class ResetPasswordController implements Initializable {
             },
             err -> {
                 savePasswordBtn.setDisable(false);
+                String lower = err == null ? "" : err.toLowerCase();
+                if (lower.contains("code") || lower.contains("expired") || lower.contains("blocked")) {
+                    showState(State.OTP);
+                    otpInput.setError(true);
+                }
                 showError(err);
             }
         );
@@ -177,6 +223,7 @@ public class ResetPasswordController implements Initializable {
         if (countdownTimeline != null) {
             countdownTimeline.stop();
         }
+        countdownLabel.setText("Code expires in 10:00");
         countdownTimeline = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
             secondsRemaining--;
             int m = secondsRemaining / 60;
@@ -190,6 +237,36 @@ public class ResetPasswordController implements Initializable {
         }));
         countdownTimeline.setCycleCount(Timeline.INDEFINITE);
         countdownTimeline.play();
+    }
+
+    private void startResendCooldown() {
+        resendRemaining = 60;
+        if (resendTimeline != null) {
+            resendTimeline.stop();
+        }
+        resendBtn.setDisable(true);
+        resendBtn.setText("Resend code (60s)");
+        resendTimeline = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
+            resendRemaining--;
+            if (resendRemaining <= 0) {
+                resendTimeline.stop();
+                resendBtn.setText("Resend code");
+                resendBtn.setDisable(false);
+            } else {
+                resendBtn.setText("Resend code (" + resendRemaining + "s)");
+            }
+        }));
+        resendTimeline.setCycleCount(Timeline.INDEFINITE);
+        resendTimeline.play();
+    }
+
+    private void stopTimers() {
+        if (countdownTimeline != null) {
+            countdownTimeline.stop();
+        }
+        if (resendTimeline != null) {
+            resendTimeline.stop();
+        }
     }
 
     private void showError(String msg) {

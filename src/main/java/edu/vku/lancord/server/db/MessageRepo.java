@@ -1,11 +1,13 @@
 package edu.vku.lancord.server.db;
 
 import edu.vku.lancord.common.model.ChatMessage;
+import edu.vku.lancord.common.model.MessageReaction;
 
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 public class MessageRepo {
     /** Chỉ tải 100 tin gần nhất — tránh kéo toàn bộ lịch sử khi mở context. */
@@ -41,7 +43,7 @@ public class MessageRepo {
         Connection conn = DatabaseManager.getConnection();
         String sql;
         if ("DM".equalsIgnoreCase(type)) {
-            sql = "SELECT m.*, u.username AS sender_name " +
+            sql = "SELECT m.*, u.username AS sender_name, u.display_name AS sender_display_name, u.avatar_path AS sender_avatar_path " +
                   "FROM messages m " +
                   "LEFT JOIN users u ON m.sender_id = u.id " +
                   "WHERE m.type = 'DM' AND (" +
@@ -49,7 +51,7 @@ public class MessageRepo {
                   "  (m.sender_id = ? AND m.receiver_id = ?)" +
                   ") ORDER BY m.created_at DESC, m.id DESC LIMIT ?";
         } else {
-            sql = "SELECT m.*, u.username AS sender_name " +
+            sql = "SELECT m.*, u.username AS sender_name, u.display_name AS sender_display_name, u.avatar_path AS sender_avatar_path " +
                   "FROM messages m " +
                   "LEFT JOIN users u ON m.sender_id = u.id " +
                   "WHERE m.type = 'GROUP' AND m.receiver_id = ? " +
@@ -79,6 +81,8 @@ public class MessageRepo {
                     );
                     msg.setCreatedAt(rs.getTimestamp("created_at"));
                     msg.setSenderName(rs.getString("sender_name"));
+                    msg.setSenderDisplayName(rs.getString("sender_display_name"));
+                    msg.setSenderAvatarPath(rs.getString("sender_avatar_path"));
                     try {
                         String k = rs.getString("kind");
                         if (k != null) msg.setKind(k);
@@ -89,6 +93,41 @@ public class MessageRepo {
         }
         // Truy vấn lấy DESC để lấy đúng N tin mới nhất, UI lại cần thứ tự cũ → đảo lại.
         Collections.reverse(history);
+        if (!history.isEmpty()) {
+            List<Integer> ids = new ArrayList<>(history.size());
+            for (ChatMessage m : history) {
+                if (m.getId() > 0) ids.add(m.getId());
+            }
+            if (!ids.isEmpty()) {
+                Map<Integer, List<MessageReaction>> rxMap = ReactionRepo.getReactionsForMessages(ids);
+                for (ChatMessage m : history) {
+                    List<MessageReaction> rxs = rxMap.get(m.getId());
+                    if (rxs != null) {
+                        m.setReactions(rxs);
+                    }
+                }
+            }
+        }
         return history;
+    }
+
+    public static ChatMessage getMessageById(int messageId) throws SQLException {
+        Connection conn = DatabaseManager.getConnection();
+        String sql = "SELECT id, sender_id, type, receiver_id FROM messages WHERE id = ?";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, messageId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return new ChatMessage(
+                            rs.getInt("id"),
+                            rs.getInt("sender_id"),
+                            rs.getString("type"),
+                            rs.getInt("receiver_id"),
+                            ""
+                    );
+                }
+            }
+        }
+        return null;
     }
 }

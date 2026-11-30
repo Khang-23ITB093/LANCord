@@ -76,27 +76,42 @@ public class GroupCard extends VBox {
                 actionBtn.setText("Join");
                 actionBtn.getStyleClass().add("btn-primary");
                 actionBtn.setDisable(false);
-                actionBtn.setOnAction(e -> {
-                    group.setMembership("MEMBER");
-                    group.setMemberCount(group.getMemberCount() + 1);
-                    ToastLayer.show(Toast.Kind.SUCCESS, "Joined Group", "You joined " + group.getName());
-                    updateActionState("MEMBER", onOpenGroup);
-                });
+                actionBtn.setOnAction(e -> performJoin(onOpenGroup));
             } else if ("APPROVAL".equals(policy)) {
                 actionBtn.setText("Request");
                 actionBtn.getStyleClass().add("btn-primary");
                 actionBtn.setDisable(false);
-                actionBtn.setOnAction(e -> {
-                    group.setMembership("PENDING");
-                    ToastLayer.show(Toast.Kind.INFO, "Request Sent", "Requested to join " + group.getName());
-                    updateActionState("PENDING", onOpenGroup);
-                });
+                actionBtn.setOnAction(e -> performJoin(onOpenGroup));
             } else {
                 actionBtn.setText("Private");
                 actionBtn.getStyleClass().add("btn-secondary");
                 actionBtn.setDisable(true);
             }
         }
+    }
+
+    private void performJoin(Runnable onOpenGroup) {
+        if (group == null || !edu.vku.lancord.client.ui.v2.app.BackendProvider.isReady()) {
+            return;
+        }
+        actionBtn.setDisable(true);
+        edu.vku.lancord.client.ui.v2.app.BackendProvider.directory().joinGroup(group.getId(), status -> {
+            actionBtn.setDisable(false);
+            if ("JOINED".equalsIgnoreCase(status)) {
+                group.setMembership("MEMBER");
+                group.setMemberCount(group.getMemberCount() + 1);
+                statsLabel.setText(group.getMemberCount() + " members"
+                        + (group.getRoomCount() > 0 ? " · " + group.getRoomCount() + " rooms" : ""));
+                ToastLayer.show(Toast.Kind.SUCCESS, "Joined Group", "You joined " + group.getName());
+                updateActionState("MEMBER", onOpenGroup);
+            } else if ("PENDING".equalsIgnoreCase(status)) {
+                group.setMembership("PENDING");
+                ToastLayer.show(Toast.Kind.INFO, "Request Sent", "Requested to join " + group.getName());
+                updateActionState("PENDING", onOpenGroup);
+            } else {
+                ToastLayer.show(Toast.Kind.ERROR, "Group", "Cannot join group: " + status);
+            }
+        });
     }
 
     public GroupSummary getGroup() {

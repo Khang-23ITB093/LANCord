@@ -20,19 +20,26 @@
         <Label fx:id="senderNameLabel" text="Alice" managed="false" visible="false"
                style="-fx-font-weight: 700; -fx-font-size: 12px; -fx-text-fill: -zc-ink-2; -fx-padding: 0 0 2px 2px;" />
 
-        <!-- Bubble Body -->
-        <VBox fx:id="bubbleBox" spacing="6" styleClass="bubble">
-            <!-- Text Content -->
-            <Label fx:id="contentLabel" wrapText="true" styleClass="bubble-text" />
+        <!-- Bubble Body + Hover Reaction Bar -->
+        <HBox fx:id="bubbleRow" alignment="CENTER_LEFT" spacing="6">
+            <VBox fx:id="bubbleBox" spacing="6" styleClass="bubble">
+                <!-- Text Content -->
+                <Label fx:id="contentLabel" wrapText="true" styleClass="bubble-text" />
 
-            <!-- Custom Content Attachment Host (File, Image, Audio) -->
-            <StackPane fx:id="customContentHost" managed="false" visible="false" alignment="CENTER_LEFT" />
-        </VBox>
+                <!-- Custom Content Attachment Host (File, Image, Audio) -->
+                <StackPane fx:id="customContentHost" managed="false" visible="false" alignment="CENTER_LEFT" />
+            </VBox>
+
+            <HBox fx:id="quickReactBar" alignment="CENTER" spacing="2" managed="false" visible="false" styleClass="quick-react-bar" />
+        </HBox>
+
+        <!-- Reaction Pills Row -->
+        <HBox fx:id="reactionsBox" spacing="4" managed="false" visible="false" style="-fx-padding: 1px 2px 0 2px;" />
 
         <!-- Meta Line: Time & Status -->
         <HBox fx:id="metaBox" alignment="CENTER_RIGHT" spacing="4" style="-fx-padding: 2px 4px 0 4px;">
             <Label fx:id="timeLabel" text="10:02" styleClass="bubble-meta" />
-            <Label fx:id="statusLabel" text="Seen" styleClass="bubble-meta" style="-fx-text-fill: -zc-blue;" managed="false" visible="false" />
+            <Label fx:id="statusLabel" text="Đã gửi" styleClass="bubble-meta" managed="false" visible="false" />
         </HBox>
     </VBox>
 </fx:root>

@@ -40,9 +40,13 @@
             <!-- Sidebar (280px) -->
             <fx:include fx:id="sidebar" source="sidebar/sidebar.fxml" />
 
-            <!-- Dynamic Content Host (ViewRouter) -->
-            <StackPane fx:id="contentHost" HBox.hgrow="ALWAYS" VBox.vgrow="ALWAYS"
-                       style="-fx-background-color: -zc-canvas;" />
+            <!-- Dynamic Content + Overlay Area -->
+            <StackPane HBox.hgrow="ALWAYS" VBox.vgrow="ALWAYS">
+                <!-- Dynamic Content Host (ViewRouter) -->
+                <StackPane fx:id="contentHost" style="-fx-background-color: -zc-canvas;" />
+                <!-- Overlay Host (IncomingCallOverlay / CallWindow — preserves chat underneath) -->
+                <StackPane fx:id="overlayHost" visible="false" managed="false" />
+            </StackPane>
         </HBox>
     </VBox>
 

@@ -48,11 +48,24 @@ public class ChatHeader extends HBox {
             }
         });
         searchBtn.setOnAction(e -> ToastLayer.show(Toast.Kind.INFO, "Search", "Search in conversation"));
-        moreBtn.setOnAction(e -> ToastLayer.show(Toast.Kind.INFO, "Options", "Conversation settings"));
+        membersBtn.setOnAction(e -> {
+            if (onMembersAction != null) {
+                onMembersAction.run();
+            }
+        });
+        moreBtn.setOnAction(e -> {
+            if (onMoreAction != null) {
+                onMoreAction.run();
+            } else {
+                ToastLayer.show(Toast.Kind.INFO, "Options", "Conversation settings");
+            }
+        });
     }
 
     private Runnable onVoiceCall;
     private Runnable onVideoCall;
+    private Runnable onMembersAction;
+    private Runnable onMoreAction;
 
     public void setOnVoiceCall(Runnable action) {
         this.onVoiceCall = action;
@@ -62,8 +75,20 @@ public class ChatHeader extends HBox {
         this.onVideoCall = action;
     }
 
+    public void setOnMembersAction(Runnable action) {
+        this.onMembersAction = action;
+    }
+
+    public void setOnMoreAction(Runnable action) {
+        this.onMoreAction = action;
+    }
+
     public void setDm(String name, String avatarPath, boolean online) {
-        headerAvatar.setUser(name, avatarPath);
+        setDm(0, name, avatarPath, online);
+    }
+
+    public void setDm(int userId, String name, String avatarPath, boolean online) {
+        headerAvatar.setUser(userId, name, avatarPath);
         headerAvatar.setShowStatus(true);
         headerAvatar.setOnline(online);
         headerAvatar.setVisible(true);

@@ -6,6 +6,7 @@
 <?import javafx.scene.layout.VBox?>
 <?import edu.vku.lancord.client.ui.v2.components.ChatHeader?>
 <?import edu.vku.lancord.client.ui.v2.components.MessageComposer?>
+<?import edu.vku.lancord.client.ui.v2.components.TypingIndicator?>
 
 <VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="edu.vku.lancord.client.ui.v2.pages.chat.GroupPageController"
@@ -19,6 +20,8 @@
                 style="-fx-background: -zc-backdrop; -fx-background-color: -zc-backdrop; -fx-padding: 0; -fx-border-width: 0;">
         <VBox fx:id="threadBox" spacing="8" style="-fx-background-color: -zc-backdrop; -fx-padding: 16px 0;" />
     </ScrollPane>
+
+    <TypingIndicator fx:id="typingIndicator" />
 
     <!-- Bottom Message Composer -->
     <MessageComposer fx:id="composer" />

@@ -19,6 +19,12 @@ public interface FileApi {
     /** Tải file về {@code client_downloads/<user>/} và trả đường dẫn đã lưu. */
     void download(FileMetadata meta, Consumer<Path> done, Consumer<String> onError);
 
+    /**
+     * Nạp file media vào cache cục bộ {@code client_downloads/<user>/media/} (single-flight theo fileId).
+     * Nếu file đã tồn tại trong cache thì trả về ngay, không gửi request trùng.
+     */
+    void fetch(FileMetadata meta, Consumer<Path> done, Consumer<String> onError);
+
     void listFiles(String contextType, int contextId, Consumer<List<FileMetadata>> done);
 
     /** Người khác upload file vào hội thoại mình đang xem (FILE_UPLOAD_NOTIFY). */

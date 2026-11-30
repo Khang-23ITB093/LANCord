@@ -47,16 +47,16 @@ public class SignUpController implements Initializable {
         String password = passwordField.getText();
         String confirm = confirmField.getText();
 
-        if (username.length() < 3 || username.contains(" ")) {
-            showError("Username must be at least 3 characters with no spaces");
-            usernameField.requestFocus();
-            return;
-        }
-        if (password.length() < 6) {
-            showError("Password must be at least 6 characters");
-            passwordField.requestFocus();
-            return;
-        }
+//        if (username.length() < 3 || username.contains(" ")) {
+//            showError("Username must be at least 3 characters with no spaces");
+//            usernameField.requestFocus();
+//            return;
+//        }
+//        if (password.length() < 6) {
+//            showError("Password must be at least 6 characters");
+//            passwordField.requestFocus();
+//            return;
+//        }
         if (!password.equals(confirm)) {
             showError("Passwords do not match");
             confirmField.requestFocus();

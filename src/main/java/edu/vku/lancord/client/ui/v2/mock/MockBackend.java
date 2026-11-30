@@ -61,6 +61,17 @@ public class MockBackend implements SessionApi, ProfileApi, DirectoryApi, ChatAp
     }
 
     @Override
+    public void checkPasswordResetCode(String username, String code, Consumer<Boolean> onSuccess, Consumer<String> onError) {
+        Platform.runLater(() -> {
+            if ("123456".equals(code)) {
+                onSuccess.accept(true);
+            } else {
+                onError.accept("Invalid verification code");
+            }
+        });
+    }
+
+    @Override
     public void verifyPasswordReset(String username, String code, String newPassword, Consumer<Boolean> onSuccess, Consumer<String> onError) {
         Platform.runLater(() -> {
             if ("123456".equals(code)) {
@@ -119,6 +130,11 @@ public class MockBackend implements SessionApi, ProfileApi, DirectoryApi, ChatAp
                 onError.accept("Invalid code");
             }
         });
+    }
+
+    @Override
+    public void requestPasswordChange(String currentPassword, Consumer<String> onMaskedEmailSent, Consumer<String> onError) {
+        Platform.runLater(() -> onMaskedEmailSent.accept(currentUser.getUsername() + "@vku.udn.vn"));
     }
 
     @Override
@@ -276,6 +292,14 @@ public class MockBackend implements SessionApi, ProfileApi, DirectoryApi, ChatAp
     }
 
     @Override
+    public void sendTyping(String contextType, int contextId, boolean typing) {
+    }
+
+    @Override
+    public void toggleReaction(int messageId, String contextType, int contextId, String reaction) {
+    }
+
+    @Override
     public EventSubscription onMessage(Consumer<ChatMessage> listener) {
         messageListeners.add(listener);
         return () -> messageListeners.remove(listener);
@@ -291,6 +315,16 @@ public class MockBackend implements SessionApi, ProfileApi, DirectoryApi, ChatAp
     public EventSubscription onUnreadUpdate(Consumer<ConversationItem> listener) {
         unreadListeners.add(listener);
         return () -> unreadListeners.remove(listener);
+    }
+
+    @Override
+    public EventSubscription onTyping(Consumer<edu.vku.lancord.common.model.TypingStatus> listener) {
+        return () -> {};
+    }
+
+    @Override
+    public EventSubscription onReaction(java.util.function.BiConsumer<Integer, List<edu.vku.lancord.common.model.MessageReaction>> listener) {
+        return () -> {};
     }
 
     // --- MediaApi ---

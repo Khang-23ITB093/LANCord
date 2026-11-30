@@ -16,6 +16,10 @@
     <!-- Optional Floating Drawer / Tray Host -->
     <StackPane fx:id="drawerHost" managed="false" visible="false" alignment="BOTTOM_CENTER" style="-fx-padding: 0 0 4px 0;" />
 
+    <!-- Live Color Emoji Preview Bar -->
+    <HBox fx:id="emojiPreviewBar" managed="false" visible="false" alignment="CENTER_LEFT" spacing="6"
+          style="-fx-background-color: -zc-surface-1; -fx-background-radius: 12px; -fx-padding: 6px 12px;" />
+
     <!-- Main Input Bar -->
     <HBox fx:id="inputBar" alignment="CENTER_LEFT" spacing="6" prefHeight="48" minHeight="48"
           style="-fx-background-color: -zc-surface-1; -fx-background-radius: 24px; -fx-padding: 0 8px 0 12px;">

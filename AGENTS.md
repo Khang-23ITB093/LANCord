@@ -37,7 +37,7 @@
 - Bước dở/việc còn lại đã nằm trong `WORKLOG.md`; bước xong đã tóm 1 dòng vào `PROGRESS.md`.
 
 ## Skills
-Đã cài trong `.agents/skills/` (+ mirror `.claude/skills/`): `living-docs-governance`, `architecture-decision-records`, `change-impact`, `security-review`, `mysql-patterns`. Thư viện chung: `SKILLS_HOME`. Đọc `SKILL.md` trước khi dùng, và nói rõ đang dùng skill nào. Clone mới thì cài lại theo `.agents/skills.manifest.json`.
+Đã cài trong `.agents/skills/` (+ mirror `.claude/skills/`): `codegraph`, `living-docs-governance`, `architecture-decision-records`, `change-impact`, `security-review`, `mysql-patterns`. Thư viện chung: `SKILLS_HOME`. Đọc `SKILL.md` trước khi dùng, và nói rõ đang dùng skill nào. Clone mới thì cài lại theo `.agents/skills.manifest.json`.
 
 ## Detail
 - Verify LAN + cập nhật flow doc: `.agents/rules/60-verify-protocol.md`

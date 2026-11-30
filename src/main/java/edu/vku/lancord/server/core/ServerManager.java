@@ -1,11 +1,14 @@
 package edu.vku.lancord.server.core;
 
+import edu.vku.lancord.common.model.ChannelItem;
 import edu.vku.lancord.common.model.RoomParticipant;
 import edu.vku.lancord.common.model.RoomState;
 import edu.vku.lancord.common.model.User;
 import edu.vku.lancord.common.protocol.JsonUtil;
 import edu.vku.lancord.common.protocol.Message;
 import edu.vku.lancord.common.protocol.MessageType;
+import edu.vku.lancord.server.db.ChannelRepo;
+import edu.vku.lancord.server.db.GroupRepo;
 import edu.vku.lancord.server.observe.EventKind;
 import edu.vku.lancord.server.observe.ServerEventBus;
 
@@ -26,6 +29,23 @@ public class ServerManager {
 
     // RAM RoomState: channelId -> RoomState
     private static final Map<Integer, RoomState> activeRooms = new ConcurrentHashMap<>();
+
+    // Cache nhẹ & rate limit cho Typing (giảm truy vấn DB và chống spam server)
+    private static final long GROUP_CACHE_TTL_MS = 30_000L;
+    private static final long TYPING_MIN_INTERVAL_MS = 2_000L;
+    private static final Map<Integer, CachedValue<Integer>> channelGroupCache = new ConcurrentHashMap<>();
+    private static final Map<Integer, CachedValue<List<Integer>>> groupMembersCache = new ConcurrentHashMap<>();
+    private static final Map<String, Long> typingThrottleMap = new ConcurrentHashMap<>();
+    private static final Map<String, Boolean> activeTypingKeys = new ConcurrentHashMap<>();
+
+    private static final class CachedValue<T> {
+        final T value;
+        final long expiresAt;
+        CachedValue(T value, long expiresAt) {
+            this.value = value;
+            this.expiresAt = expiresAt;
+        }
+    }
 
     /**
      * Khoá hẹp bảo vệ việc cấp phát IP/senderId và cập nhật RoomState.
@@ -50,6 +70,7 @@ public class ServerManager {
         }
         leaveAllRoomsForUser(userId);
         cleanupStreamState(userId);
+        cleanupTypingForUser(userId);
         User connected = handler.getUser();
         ServerEventBus.publish(EventKind.CLIENT_DISCONNECT,
                 connected == null ? "-" : connected.getUsername(), "ngắt kết nối");
@@ -86,6 +107,10 @@ public class ServerManager {
             handler.closeQuietly();
         }
         onlineUsers.clear();
+        channelGroupCache.clear();
+        groupMembersCache.clear();
+        typingThrottleMap.clear();
+        activeTypingKeys.clear();
         synchronized (streamLock) {
             allocatedMulticastIps.clear();
             multicastPool.clear();
@@ -327,5 +352,80 @@ public class ServerManager {
     public static boolean isStreamActive(int channelId) {
         Map<Byte, String> streamers = activeStreamersByChannel.get(channelId);
         return streamers != null && !streamers.isEmpty();
+    }
+
+    // ─── Typing Cache & Throttle (Anti-Overload) ─────────────────────────────────
+
+    public static int getGroupIdForChannelCached(int channelId) {
+        if (channelId <= 0) {
+            return 0;
+        }
+        long now = System.currentTimeMillis();
+        CachedValue<Integer> cached = channelGroupCache.get(channelId);
+        if (cached != null && cached.expiresAt > now) {
+            return cached.value;
+        }
+        try {
+            ChannelItem ch = ChannelRepo.getChannel(channelId);
+            int groupId = (ch != null && ch.getGroupId() > 0) ? ch.getGroupId() : channelId;
+            channelGroupCache.put(channelId, new CachedValue<>(groupId, now + GROUP_CACHE_TTL_MS));
+            return groupId;
+        } catch (Exception e) {
+            return channelId;
+        }
+    }
+
+    public static List<Integer> getGroupMembersCached(int groupId) {
+        if (groupId <= 0) {
+            return List.of();
+        }
+        long now = System.currentTimeMillis();
+        CachedValue<List<Integer>> cached = groupMembersCache.get(groupId);
+        if (cached != null && cached.expiresAt > now) {
+            return cached.value;
+        }
+        try {
+            List<Integer> members = GroupRepo.getGroupMembers(groupId);
+            List<Integer> copy = members == null ? List.of() : List.copyOf(members);
+            groupMembersCache.put(groupId, new CachedValue<>(copy, now + GROUP_CACHE_TTL_MS));
+            return copy;
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    public static void invalidateGroupCache(int groupId) {
+        if (groupId > 0) {
+            groupMembersCache.remove(groupId);
+        }
+    }
+
+    public static boolean shouldForwardTyping(int userId, String contextType, int contextId, boolean typing) {
+        String key = userId + ":" + contextType + ":" + contextId;
+        long now = System.currentTimeMillis();
+        if (typing) {
+            Long last = typingThrottleMap.get(key);
+            if (last != null && (now - last) < TYPING_MIN_INTERVAL_MS) {
+                return false;
+            }
+            typingThrottleMap.put(key, now);
+            activeTypingKeys.put(key, Boolean.TRUE);
+            return true;
+        } else {
+            typingThrottleMap.remove(key);
+            return Boolean.TRUE.equals(activeTypingKeys.remove(key));
+        }
+    }
+
+    public static void clearTyping(int userId, String contextType, int contextId) {
+        String key = userId + ":" + contextType + ":" + contextId;
+        typingThrottleMap.remove(key);
+        activeTypingKeys.remove(key);
+    }
+
+    private static void cleanupTypingForUser(int userId) {
+        String prefix = userId + ":";
+        typingThrottleMap.keySet().removeIf(k -> k.startsWith(prefix));
+        activeTypingKeys.keySet().removeIf(k -> k.startsWith(prefix));
     }
 }

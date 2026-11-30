@@ -88,10 +88,11 @@ public class EmojiPicker extends VBox {
     }
 
     private Button createEmojiBtn(String emoji) {
-        Button btn = new Button(emoji);
-        btn.setStyle("-fx-font-size: 20px; -fx-background-color: transparent; -fx-cursor: hand; -fx-min-width: 36px; -fx-min-height: 36px; -fx-padding: 0;");
-        btn.setOnMouseEntered(e -> btn.setStyle("-fx-font-size: 20px; -fx-background-color: -zc-surface-2; -fx-background-radius: 8px; -fx-cursor: hand; -fx-min-width: 36px; -fx-min-height: 36px; -fx-padding: 0;"));
-        btn.setOnMouseExited(e -> btn.setStyle("-fx-font-size: 20px; -fx-background-color: transparent; -fx-cursor: hand; -fx-min-width: 36px; -fx-min-height: 36px; -fx-padding: 0;"));
+        Button btn = new Button();
+        btn.setGraphic(EmojiRenderer.nodeFor(emoji, 22.0));
+        btn.setStyle("-fx-background-color: transparent; -fx-cursor: hand; -fx-min-width: 36px; -fx-min-height: 36px; -fx-padding: 0; -fx-alignment: CENTER;");
+        btn.setOnMouseEntered(e -> btn.setStyle("-fx-background-color: -zc-surface-2; -fx-background-radius: 8px; -fx-cursor: hand; -fx-min-width: 36px; -fx-min-height: 36px; -fx-padding: 0; -fx-alignment: CENTER;"));
+        btn.setOnMouseExited(e -> btn.setStyle("-fx-background-color: transparent; -fx-cursor: hand; -fx-min-width: 36px; -fx-min-height: 36px; -fx-padding: 0; -fx-alignment: CENTER;"));
         btn.setOnAction(e -> {
             if (onPickCallback != null) onPickCallback.accept(emoji);
         });

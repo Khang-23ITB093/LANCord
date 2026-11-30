@@ -35,6 +35,50 @@ public class MailService {
     private static volatile String smtpPassword = "";
     private static volatile String fromAddress = "";
 
+    public static synchronized void configureFromEnvOrPrefs() {
+        configureFromEnvIfUnset();
+        if (isConfigured()) {
+            return;
+        }
+        try {
+            java.util.prefs.Preferences prefs = java.util.prefs.Preferences.userNodeForPackage(
+                    edu.vku.lancord.server.ui.ServerConsoleController.class);
+            String host = prefs.get("smtpHost", "");
+            int port = Integer.parseInt(prefs.get("smtpPort", "465"));
+            String user = prefs.get("smtpUser", "");
+            String pass = prefs.get("smtpPass", "");
+            String from = prefs.get("smtpFrom", "");
+            if (!host.isBlank() && !user.isBlank() && !pass.isBlank()) {
+                configure(host, port, user, pass, from);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static synchronized void configureFromEnvIfUnset() {
+        if (isConfigured()) {
+            return;
+        }
+        String user = System.getenv("LANCORD_SMTP_USER");
+        String pass = System.getenv("LANCORD_SMTP_PASS");
+        if (user == null || user.isBlank() || pass == null || pass.isBlank()) {
+            return;
+        }
+        String host = System.getenv("LANCORD_SMTP_HOST");
+        if (host == null || host.isBlank()) {
+            host = "smtp.gmail.com";
+        }
+        int port = 465;
+        String portRaw = System.getenv("LANCORD_SMTP_PORT");
+        if (portRaw != null && !portRaw.isBlank()) {
+            try {
+                port = Integer.parseInt(portRaw.trim());
+            } catch (NumberFormatException ignored) {}
+        }
+        String from = System.getenv("LANCORD_SMTP_FROM");
+        configure(host, port, user, pass, from);
+    }
+
     public static synchronized void configure(String host, int port, String user, String password, String from) {
         smtpHost = host != null ? host.trim() : "";
         smtpPort = port > 0 ? port : 465;

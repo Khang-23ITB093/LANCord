@@ -2,10 +2,11 @@
 
 `SKILLS_HOME`: **env:SKILLS_HOME** (thư viện: `skills-repo`, commit `30ad229`)
 Hosts: DeepSeek Harness · Antigravity · Claude Code (+ Cursor/Codex đọc `.agents/skills/`)
-Budget: 5 / 10 daily skills
+Budget: 6 / 10 daily skills
 
 | Skill | Tier | Vì sao (bằng chứng trong repo) | Nguồn | License | Cài ngày | Paths |
 |---|---|---|---|---|---|---|
+| `codegraph` | daily | Phân tích symbol/caller/callee/impact 4.477 nodes, tiết kiệm token, chống trùng lặp code và xác định blast radius | colbymchenry/codegraph (v1.6.4) | MIT | 2026-11-25 | `.agents/skills`, `.claude/skills` |
 | `living-docs-governance` | daily | `PROGRESS.md` tick `[x]` vẫn nằm trong "còn lại"; `SYSTEM_ARCHITECTURE.md` nói 28 type (thật 35) — docs đã lệch code | AI-Skills/skills-repo `_external/04-engineering-workflow` @30ad229 | MIT | 2026-11-04 | `.agents/skills`, `.claude/skills` |
 | `architecture-decision-records` | daily | Chưa có ADR nào; đổi protocol/DB (§2 charter) bắt buộc ghi quyết định trước khi sửa | AI-Skills/skills-repo `_external/04-engineering-workflow` @30ad229 | MIT | 2026-11-04 | `.agents/skills`, `.claude/skills` |
 | `change-impact` | daily | 35 `MessageType` × server + client + `docs/flows` → mọi đổi protocol là cross-module | AI-Skills/skills-repo `_external/04-engineering-workflow` @30ad229 | MIT | 2026-11-04 | `.agents/skills`, `.claude/skills` |
@@ -14,7 +15,7 @@ Budget: 5 / 10 daily skills
 
 ## Library — có sẵn ở global, không cài vào project
 
-`codegraph` (repo có `.codegraph/codegraph.db`) · `mistake-memory` · `orimise-deep-planning` (đã dùng 2026-11-04 để cross-review audit) · `multi-model-orchestration` · `git-clean-workflow` · `project-charter`
+`mistake-memory` · `orimise-deep-planning` (đã dùng 2026-11-04 để cross-review audit) · `multi-model-orchestration` · `git-clean-workflow` · `project-charter`
 
 ## Đã xét và loại
 

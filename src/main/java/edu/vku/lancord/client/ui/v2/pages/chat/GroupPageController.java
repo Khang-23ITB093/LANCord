@@ -2,7 +2,10 @@ package edu.vku.lancord.client.ui.v2.pages.chat;
 
 import edu.vku.lancord.client.ui.v2.components.ChatHeader;
 import edu.vku.lancord.client.ui.v2.components.MessageComposer;
+import edu.vku.lancord.client.ui.v2.components.TypingIndicator;
 import edu.vku.lancord.client.ui.v2.router.Disposable;
+import edu.vku.lancord.client.ui.v2.router.Route;
+import edu.vku.lancord.client.ui.v2.router.ViewRouter;
 import edu.vku.lancord.client.ui.v2.state.AppState;
 import edu.vku.lancord.common.model.ChannelItem;
 import edu.vku.lancord.common.model.ConversationItem;
@@ -24,6 +27,7 @@ public class GroupPageController implements Initializable, Disposable {
     @FXML private ChatHeader header;
     @FXML private ScrollPane scrollPane;
     @FXML private VBox threadBox;
+    @FXML private TypingIndicator typingIndicator;
     @FXML private MessageComposer composer;
 
     private ChatThreadBinder binder;
@@ -57,6 +61,16 @@ public class GroupPageController implements Initializable, Disposable {
         }
 
         header.setGroupChannel(channelName, topic, memberCount);
+        header.setOnMembersAction(() -> {
+            if (group != null && ViewRouter.getMainRouter() != null) {
+                ViewRouter.getMainRouter().push(Route.GROUP_MANAGE, null);
+            }
+        });
+        header.setOnMoreAction(() -> {
+            if (group != null && ViewRouter.getMainRouter() != null) {
+                ViewRouter.getMainRouter().push(Route.GROUP_MANAGE, null);
+            }
+        });
         composer.setPlaceholder("Message #" + channelName + "…");
 
         if (channelId <= 0) {
@@ -64,7 +78,8 @@ public class GroupPageController implements Initializable, Disposable {
             return;
         }
 
-        binder = new ChatThreadBinder("GROUP", channelId, threadBox, scrollPane, composer);
+        binder = new ChatThreadBinder("GROUP", channelId, threadBox, scrollPane, composer)
+                .setTypingIndicator(typingIndicator);
         binder.bind();
         composer.setOnAttach(binder::attach);
         composer.setOnVoiceRecorded(binder::attach);

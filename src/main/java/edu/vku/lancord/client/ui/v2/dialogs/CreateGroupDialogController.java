@@ -132,12 +132,12 @@ public class CreateGroupDialogController implements Initializable, Disposable {
                 return;
             }
             inviteSelected(detail);
+            AppState.getInstance().setCurrentSection(edu.vku.lancord.client.ui.v2.state.NavSection.GROUPS);
             AppState.getInstance().setSelectedGroup(detail);
             AppState.getInstance().setSelectedConversation(null);
             ToastLayer.show(Toast.Kind.SUCCESS, "Group created", name + " is ready");
-            popBack();
             if (ViewRouter.getMainRouter() != null) {
-                ViewRouter.getMainRouter().navigate(Route.GROUPS_DISCOVER, null);
+                ViewRouter.getMainRouter().navigate(Route.GROUP_MANAGE, null);
             }
         });
     }

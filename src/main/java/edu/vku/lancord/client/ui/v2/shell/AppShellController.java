@@ -1,39 +1,54 @@
 package edu.vku.lancord.client.ui.v2.shell;
 
+import edu.vku.lancord.client.ui.v2.api.CallInvite;
 import edu.vku.lancord.client.ui.v2.components.Icon;
 import edu.vku.lancord.client.ui.v2.components.Toast;
 import edu.vku.lancord.client.ui.v2.components.ToastLayer;
+import edu.vku.lancord.client.ui.v2.media.MediaEngine;
+import edu.vku.lancord.client.ui.v2.overlays.CallWindow;
+import edu.vku.lancord.client.ui.v2.overlays.IncomingCallOverlay;
 import edu.vku.lancord.client.ui.v2.router.Disposable;
 import edu.vku.lancord.client.ui.v2.router.Route;
 import edu.vku.lancord.client.ui.v2.router.ViewRouter;
 import edu.vku.lancord.client.ui.v2.shell.rail.RailController;
 import edu.vku.lancord.client.ui.v2.shell.sidebar.SidebarController;
 import edu.vku.lancord.client.ui.v2.state.AppState;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
 import javafx.fxml.Initializable;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 
+import java.io.IOException;
 import java.net.URL;
 import java.util.ResourceBundle;
 
 public class AppShellController implements Initializable, Disposable {
+    private static final String ACTIVE_CALL_BANNER_PREFIX = "Cuộc gọi đang diễn ra với ";
+
     @FXML private HBox disconnectedBanner;
     @FXML private StackPane warningIconHost;
     @FXML private Button reconnectBtn;
     @FXML private HBox messageBanner;
     @FXML private StackPane infoIconHost;
-    @FXML private javafx.scene.control.Label messageBannerLabel;
+    @FXML private Label messageBannerLabel;
     @FXML private Button dismissBannerBtn;
     @FXML private StackPane contentHost;
+    @FXML private StackPane overlayHost;
     @FXML private ToastLayer toastLayer;
 
     @FXML private RailController railController;
     @FXML private SidebarController sidebarController;
 
     private ViewRouter router;
+    private Object activeOverlayController;
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -57,19 +72,31 @@ public class AppShellController implements Initializable, Disposable {
                 messageBannerLabel.setText(newVal);
             }
         });
-        dismissBannerBtn.setOnAction(e -> AppState.getInstance().setBannerMessage(null));
+        messageBanner.setOnMouseClicked(e -> {
+            String msg = AppState.getInstance().getBannerMessage();
+            if (msg != null && msg.startsWith(ACTIVE_CALL_BANNER_PREFIX) && MediaEngine.get().isInCallOrCalling()) {
+                AppState.getInstance().setBannerMessage(null);
+                showCallWindowOverlay();
+            }
+        });
+        dismissBannerBtn.setOnAction(e -> {
+            e.consume();
+            AppState.getInstance().setBannerMessage(null);
+        });
 
         router = new ViewRouter(contentHost);
         ViewRouter.setMainRouter(router);
 
-        edu.vku.lancord.client.ui.v2.media.MediaEngine media = edu.vku.lancord.client.ui.v2.media.MediaEngine.get();
+        MediaEngine media = MediaEngine.get();
         media.bindBackend();
-        media.setIncomingCallHandler(this::promptIncomingCall);
+        media.setIncomingCallHandler(this::showIncomingCallOverlay);
+        media.setShowCallWindowHandler(this::showCallWindowOverlay);
+        media.setHideCallWindowHandler(this::hideOverlay);
 
         contentHost.sceneProperty().addListener((obs, oldScene, newScene) -> {
             if (newScene != null) {
-                newScene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
-                    if (event.isControlDown() && event.getCode() == javafx.scene.input.KeyCode.K) {
+                newScene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+                    if (event.isControlDown() && event.getCode() == KeyCode.K) {
                         event.consume();
                         if (router != null) {
                             router.navigate(Route.SEARCH, null);
@@ -86,26 +113,113 @@ public class AppShellController implements Initializable, Disposable {
         return router;
     }
 
-    /** Hỏi nhận/từ chối cuộc gọi đến. */
-    private void promptIncomingCall(edu.vku.lancord.client.ui.v2.api.CallInvite invite) {
-        javafx.scene.control.ButtonType acceptBtn =
-                new javafx.scene.control.ButtonType("Accept", javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
-        javafx.scene.control.ButtonType declineBtn =
-                new javafx.scene.control.ButtonType("Decline", javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
-        javafx.scene.control.Alert alert = new javafx.scene.control.Alert(
-                javafx.scene.control.Alert.AlertType.CONFIRMATION,
-                invite.callerName + " is calling (" + (invite.video ? "video" : "voice") + ")",
-                acceptBtn, declineBtn);
-        alert.setTitle("Incoming call");
-        alert.setHeaderText("Incoming call");
-        alert.initOwner(contentHost.getScene() == null ? null : contentHost.getScene().getWindow());
-        alert.showAndWait().ifPresent(result -> {
-            if (result == acceptBtn) {
-                edu.vku.lancord.client.ui.v2.media.MediaEngine.get().acceptCurrentInvite();
-            } else {
-                edu.vku.lancord.client.ui.v2.media.MediaEngine.get().rejectCurrentInvite();
+    private void showIncomingCallOverlay(CallInvite invite) {
+        if (invite == null || overlayHost == null) {
+            return;
+        }
+        runOnFx(() -> {
+            if (MediaEngine.get().isInCallOrCalling()) {
+                MediaEngine.get().rejectInvite(invite);
+                ToastLayer.show(Toast.Kind.INFO, "Busy", "Auto-declined call from " + invite.callerName);
+                return;
+            }
+            try {
+                disposeActiveOverlay();
+                FXMLLoader loader = new FXMLLoader(getClass().getResource(Route.INCOMING_CALL.fxmlPath));
+                Node node = loader.load();
+                Object ctrl = loader.getController();
+                if (ctrl instanceof IncomingCallOverlay overlay) {
+                    overlay.setCaller(
+                            invite.callerId,
+                            invite.callerName,
+                            null,
+                            invite.video,
+                            () -> {
+                                hideOverlay();
+                                MediaEngine.get().acceptCurrentInvite();
+                            },
+                            () -> {
+                                hideOverlay();
+                                MediaEngine.get().rejectCurrentInvite();
+                            }
+                    );
+                }
+                activeOverlayController = ctrl;
+                overlayHost.getChildren().setAll(node);
+                overlayHost.setVisible(true);
+                overlayHost.setManaged(true);
+            } catch (IOException e) {
+                ToastLayer.show(Toast.Kind.ERROR, "Call UI", "Cannot open incoming call overlay: " + e.getMessage());
             }
         });
+    }
+
+    private void showCallWindowOverlay() {
+        if (overlayHost == null) {
+            return;
+        }
+        runOnFx(() -> {
+            AppState.getInstance().setBannerMessage(null);
+            if (activeOverlayController instanceof CallWindow existing && overlayHost.isVisible()) {
+                existing.refreshState();
+                return;
+            }
+            try {
+                disposeActiveOverlay();
+                FXMLLoader loader = new FXMLLoader(getClass().getResource(Route.CALL_WINDOW.fxmlPath));
+                Node node = loader.load();
+                Object ctrl = loader.getController();
+                if (ctrl instanceof CallWindow cw) {
+                    cw.setOnMinimize(() -> {
+                        hideOverlay();
+                        AppState.getInstance().setBannerMessage(
+                                ACTIVE_CALL_BANNER_PREFIX + MediaEngine.get().getPeerName() + " — Nhấn để quay lại");
+                    });
+                    cw.setOnClose(this::hideOverlay);
+                }
+                activeOverlayController = ctrl;
+                overlayHost.getChildren().setAll(node);
+                overlayHost.setVisible(true);
+                overlayHost.setManaged(true);
+            } catch (IOException e) {
+                ToastLayer.show(Toast.Kind.ERROR, "Call UI", "Cannot open call window: " + e.getMessage());
+            }
+        });
+    }
+
+    private void hideOverlay() {
+        runOnFx(() -> {
+            disposeActiveOverlay();
+            if (overlayHost != null) {
+                overlayHost.getChildren().clear();
+                overlayHost.setVisible(false);
+                overlayHost.setManaged(false);
+            }
+            if (!MediaEngine.get().isInCallOrCalling()) {
+                String banner = AppState.getInstance().getBannerMessage();
+                if (banner != null && banner.startsWith(ACTIVE_CALL_BANNER_PREFIX)) {
+                    AppState.getInstance().setBannerMessage(null);
+                }
+            }
+        });
+    }
+
+    private void disposeActiveOverlay() {
+        if (activeOverlayController instanceof Disposable d) {
+            try {
+                d.onDispose();
+            } catch (Exception ignored) {
+            }
+        }
+        activeOverlayController = null;
+    }
+
+    private static void runOnFx(Runnable action) {
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+        } else {
+            Platform.runLater(action);
+        }
     }
 
     public SidebarController getSidebarController() {
@@ -118,6 +232,10 @@ public class AppShellController implements Initializable, Disposable {
 
     @Override
     public void onDispose() {
-        // Clear router references
+        disposeActiveOverlay();
+        MediaEngine media = MediaEngine.get();
+        media.setIncomingCallHandler(null);
+        media.setShowCallWindowHandler(null);
+        media.setHideCallWindowHandler(null);
     }
 }

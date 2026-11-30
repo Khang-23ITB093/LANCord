@@ -37,13 +37,14 @@ public class AccountHandler {
             int fileId = payload.get("avatarFileId").asInt();
             FileMetadata meta = FileRepo.getFileMetadata(fileId);
             if (meta != null) {
-                String path = ClientHandler.STORAGE_DIR + "/" + meta.getStoredName();
+                String path = "avatar-file:" + fileId;
                 ProfileRepo.updateAvatar(u.getId(), path);
                 u.setAvatarPath(path);
             }
         }
         ProfileView pv = ProfileRepo.getProfile(u.getId());
         client.sendMessage(new Message(MessageType.PROFILE_UPDATE_RESP, JsonUtil.valueToTree(pv)));
+        ServerManager.broadcastOnlineUsers();
         ServerEventBus.publish(EventKind.SERVER_START, u.getUsername(), "Updated profile: " + u.getDisplayName());
     }
 
@@ -78,11 +79,19 @@ public class AccountHandler {
         String code = payload.hasNonNull("code") ? payload.get("code").asText().trim() : "";
         String email = payload.hasNonNull("email") ? payload.get("email").asText().trim() : null;
 
-        VerificationRepo.VerifyResult res = VerificationRepo.verifyCode(u.getId(), "EMAIL", code);
-        switch (res) {
+        VerificationRepo.VerifyOutcome outcome = VerificationRepo.verifyCodeWithTarget(u.getId(), "EMAIL", code);
+        switch (outcome.result) {
             case SUCCESS -> {
-                if (email != null && !email.isBlank()) {
-                    ProfileRepo.bindEmail(u.getId(), email);
+                // Client thường chỉ gửi {code}, nên lấy lại target email đã lưu khi tạo OTP.
+                String targetEmail = (email != null && !email.isBlank()) ? email : outcome.target;
+                if (targetEmail != null && !targetEmail.isBlank()) {
+                    User existing = ProfileRepo.findByEmail(targetEmail);
+                    if (existing != null && existing.getId() != u.getId()) {
+                        client.sendMessage(new Message(MessageType.ERROR,
+                                JsonUtil.valueToTree("Email is already linked to another account")));
+                        return;
+                    }
+                    ProfileRepo.bindEmail(u.getId(), targetEmail);
                 }
                 ProfileView pv = ProfileRepo.getProfile(u.getId());
                 client.sendMessage(new Message(MessageType.PROFILE_UPDATE_RESP, JsonUtil.valueToTree(pv)));
@@ -154,7 +163,7 @@ public class AccountHandler {
     public static void handleForgotPasswordReq(ClientHandler client, JsonNode payload) throws Exception {
         String username = payload.hasNonNull("username") ? payload.get("username").asText().trim() : "";
         ProfileView pv = ProfileRepo.getProfileByUsername(username);
-        if (pv == null || pv.getEmail() == null || pv.getEmail().isBlank()) {
+        if (pv == null || pv.getEmail() == null || pv.getEmail().isBlank() || !pv.isEmailVerified()) {
             client.sendMessage(new Message(MessageType.ERROR,
                     JsonUtil.valueToTree("Username not found or no verified email linked to this account")));
             return;
@@ -173,6 +182,7 @@ public class AccountHandler {
         String username = payload.hasNonNull("username") ? payload.get("username").asText().trim() : "";
         String code = payload.hasNonNull("code") ? payload.get("code").asText().trim() : "";
         String newPassword = payload.hasNonNull("newPassword") ? payload.get("newPassword").asText() : "";
+        boolean verifyOnly = payload.path("verifyOnly").asBoolean(false);
 
         ProfileView pv = ProfileRepo.getProfileByUsername(username);
         if (pv == null) {
@@ -180,18 +190,21 @@ public class AccountHandler {
             return;
         }
 
-        if (newPassword.length() < 6) {
+        if (!verifyOnly && newPassword.length() < 6) {
             client.sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Password must be at least 6 characters")));
             return;
         }
 
-        VerificationRepo.VerifyResult res = VerificationRepo.verifyCode(pv.getId(), "PASSWORD_RESET", code);
+        VerificationRepo.VerifyResult res = VerificationRepo
+                .verifyCodeWithTarget(pv.getId(), "PASSWORD_RESET", code, !verifyOnly).result;
         switch (res) {
             case SUCCESS -> {
-                String hash = BCrypt.hashpw(newPassword, BCrypt.gensalt());
-                ProfileRepo.updatePassword(pv.getId(), hash);
-                client.sendMessage(new Message(MessageType.LOGIN_RESP, JsonUtil.valueToTree(pv)));
-                ServerEventBus.publish(EventKind.SERVER_START, pv.getUsername(), "Password reset successfully via email");
+                if (!verifyOnly) {
+                    String hash = BCrypt.hashpw(newPassword, BCrypt.gensalt());
+                    ProfileRepo.updatePassword(pv.getId(), hash);
+                    ServerEventBus.publish(EventKind.SERVER_START, pv.getUsername(), "Password reset successfully via email");
+                }
+                client.sendMessage(new Message(MessageType.PROFILE_UPDATE_RESP, JsonUtil.valueToTree(pv)));
             }
             case BLOCKED_ATTEMPTS -> client.sendMessage(new Message(MessageType.ERROR,
                     JsonUtil.valueToTree("Too many failed attempts. Code has been blocked.")));
@@ -212,13 +225,14 @@ public class AccountHandler {
             int fileId = payload.get("fileId").asInt();
             FileMetadata meta = FileRepo.getFileMetadata(fileId);
             if (meta != null) {
-                String path = ClientHandler.STORAGE_DIR + "/" + meta.getStoredName();
+                String path = "avatar-file:" + fileId;
                 ProfileRepo.updateAvatar(u.getId(), path);
                 u.setAvatarPath(path);
             }
         }
         ProfileView pv = ProfileRepo.getProfile(u.getId());
         client.sendMessage(new Message(MessageType.PROFILE_UPDATE_RESP, JsonUtil.valueToTree(pv)));
+        ServerManager.broadcastOnlineUsers();
     }
 
     public static String maskEmail(String email) {

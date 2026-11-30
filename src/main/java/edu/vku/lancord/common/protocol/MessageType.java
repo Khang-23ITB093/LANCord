@@ -89,5 +89,12 @@ public enum MessageType {
     CHANNEL_CREATE,
     ROOM_JOIN,
     ROOM_LEAVE,
-    ROOM_STATE
+    ROOM_STATE,
+    ROOM_MEDIA_UPDATE,
+
+    // --- Interactive Chat (Typing & Reactions) ---
+    TYPING_START,
+    TYPING_STOP,
+    MESSAGE_REACTION_REQ,
+    MESSAGE_REACTION_NOTIFY
 }

@@ -2,6 +2,7 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Hyperlink?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.HBox?>
@@ -40,7 +41,12 @@
         <VBox fx:id="stepOtpBox" spacing="16" visible="false" managed="false">
             <Label fx:id="otpInstructionLabel" text="Enter the 6-digit code sent to your email" styleClass="t-caption" />
             <OtpInput fx:id="otpInput" />
-            <Label text="Code expires in 09:59" styleClass="t-caption, otp-expire-label" />
+            <Label fx:id="otpError" text="Invalid verification code" style="-fx-text-fill: -zc-danger; -fx-font-size: 12px;" wrapText="true" visible="false" managed="false" />
+            <HBox alignment="CENTER_LEFT" spacing="12">
+                <Label fx:id="expireLabel" text="Code expires in 10:00" styleClass="t-caption, otp-expire-label" />
+                <Region HBox.hgrow="ALWAYS" />
+                <Hyperlink fx:id="resendBtn" text="Resend code (60s)" styleClass="t-caption" disable="true" />
+            </HBox>
             <HBox spacing="12" alignment="CENTER_RIGHT">
                 <Button fx:id="verifyBtn" text="Verify &amp; Link Email" styleClass="btn-primary" />
             </HBox>

@@ -9,6 +9,7 @@ import edu.vku.lancord.client.ui.v2.components.IconButton;
 import edu.vku.lancord.client.ui.v2.components.Toast;
 import edu.vku.lancord.client.ui.v2.components.ToastLayer;
 import edu.vku.lancord.client.ui.v2.router.Disposable;
+import edu.vku.lancord.client.ui.v2.router.Resumable;
 import edu.vku.lancord.client.ui.v2.router.Route;
 import edu.vku.lancord.client.ui.v2.router.ViewRouter;
 import edu.vku.lancord.client.ui.v2.state.AppState;
@@ -38,7 +39,7 @@ import java.util.ResourceBundle;
 /**
  * Cài đặt 3 pane: Profile (đổi tên thật), Security (email/mật khẩu), Preferences.
  */
-public class SettingsController implements Initializable, Disposable {
+public class SettingsController implements Initializable, Disposable, Resumable {
 
     @FXML private IconButton backBtn;
     @FXML private ToggleGroup tabsGroup;
@@ -70,6 +71,8 @@ public class SettingsController implements Initializable, Disposable {
     @FXML private Label serverPortLabel;
     @FXML private Button signOutBtn;
 
+    private final javafx.beans.value.ChangeListener<User> userChangeListener = (obs, ov, nv) -> renderUser();
+
     @Override
     public void initialize(URL location, ResourceBundle resources) {
         backBtn.setIcon("chevron-left", 18.0);
@@ -83,6 +86,7 @@ public class SettingsController implements Initializable, Disposable {
         tabsGroup.selectedToggleProperty().addListener((obs, oldVal, newVal) -> switchTab(newVal));
 
         renderUser();
+        AppState.getInstance().currentUserProperty().addListener(userChangeListener);
         loadProfileDetails();
 
         changePhotoBtn.setOnAction(e -> pickAvatar());
@@ -106,7 +110,7 @@ public class SettingsController implements Initializable, Disposable {
             return;
         }
         String name = user.getDisplayName() != null ? user.getDisplayName() : user.getUsername();
-        avatarBig.setUser(name, user.getAvatarPath());
+        avatarBig.setUser(user.getId(), name, user.getAvatarPath());
         displayNameField.setText(name);
         usernameField.setText(user.getUsername());
         profileEmailLabel.setText("No email linked");
@@ -121,7 +125,16 @@ public class SettingsController implements Initializable, Disposable {
         String email = hasEmail ? profile.getEmail() : "No email linked";
         profileEmailLabel.setText(email);
         securityEmailLabel.setText(email);
-        profileEmailChip.setText(hasEmail && profile.isEmailVerified() ? "Verified" : (hasEmail ? "Not verified" : "Missing"));
+        if (hasEmail && profile.isEmailVerified()) {
+            profileEmailChip.setText("Verified");
+            profileEmailChip.setVariant(Chip.Variant.SUCCESS);
+        } else if (hasEmail) {
+            profileEmailChip.setText("Not verified");
+            profileEmailChip.setVariant(Chip.Variant.PENDING);
+        } else {
+            profileEmailChip.setText("Missing");
+            profileEmailChip.setVariant(Chip.Variant.NEUTRAL);
+        }
     }
 
     private void loadProfileDetails() {
@@ -133,6 +146,7 @@ public class SettingsController implements Initializable, Disposable {
             if (profile.getDisplayName() != null) {
                 displayNameField.setText(profile.getDisplayName());
             }
+            avatarBig.setUser(profile.getId(), profile.getDisplayName(), profile.getAvatarPath());
         });
     }
 
@@ -149,7 +163,7 @@ public class SettingsController implements Initializable, Disposable {
             if (user != null) {
                 user.setDisplayName(profile.getDisplayName());
             }
-            avatarBig.setUser(profile.getDisplayName(), profile.getAvatarPath());
+            avatarBig.setUser(profile.getId(), profile.getDisplayName(), profile.getAvatarPath());
             ToastLayer.show(Toast.Kind.SUCCESS, "Profile updated", "Display name saved");
         }, err -> {
             saveProfileBtn.setDisable(false);
@@ -190,13 +204,17 @@ public class SettingsController implements Initializable, Disposable {
 
             int myId = me == null ? 0 : me.getId();
             BackendProvider.file().upload(local.toFile(), "DM", myId,
-                    meta -> BackendProvider.backend().setAvatarFile(meta.getId(),
-                            profile -> {
-                                edu.vku.lancord.client.ui.v2.app.AvatarCache.put(displayName, local);
-                                avatarBig.setUser(displayName, local.toString());
-                                ToastLayer.show(Toast.Kind.SUCCESS, "Avatar", "Avatar updated");
-                            },
-                            err -> ToastLayer.show(Toast.Kind.ERROR, "Avatar", err)),
+                    meta -> {
+                        edu.vku.lancord.client.ui.v2.app.AvatarRegistry.seedLocalFile(
+                                myId, displayName, "avatar-file:" + meta.getId(), local);
+                        BackendProvider.backend().setAvatarFile(meta.getId(),
+                                profile -> {
+                                    edu.vku.lancord.client.ui.v2.app.AvatarCache.put(displayName, local);
+                                    avatarBig.setUser(myId, displayName, profile.getAvatarPath());
+                                    ToastLayer.show(Toast.Kind.SUCCESS, "Avatar", "Avatar updated");
+                                },
+                                err -> ToastLayer.show(Toast.Kind.ERROR, "Avatar", err));
+                    },
                     err -> ToastLayer.show(Toast.Kind.ERROR, "Avatar", err));
         } catch (Exception e) {
             ToastLayer.show(Toast.Kind.ERROR, "Avatar", "Cannot read image: " + e.getMessage());
@@ -275,7 +293,14 @@ public class SettingsController implements Initializable, Disposable {
     }
 
     @Override
+    public void onResume() {
+        AppState.getInstance().currentUserProperty().removeListener(userChangeListener);
+        AppState.getInstance().currentUserProperty().addListener(userChangeListener);
+        renderUser();
+    }
+
+    @Override
     public void onDispose() {
-        // Không giữ subscription.
+        AppState.getInstance().currentUserProperty().removeListener(userChangeListener);
     }
 }

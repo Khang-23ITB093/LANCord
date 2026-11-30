@@ -3,6 +3,7 @@ package edu.vku.lancord.client.ui.v2.components;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
@@ -53,11 +54,10 @@ public class StickerPicker extends VBox {
             card.setAlignment(Pos.CENTER);
             card.setPrefSize(96, 80);
             card.setStyle("-fx-background-color: -zc-surface-1; -fx-background-radius: 10px; -fx-cursor: hand; -fx-padding: 8px;");
-            Label iconLbl = new Label(st[1]);
-            iconLbl.setStyle("-fx-font-size: 32px;");
+            Node iconNode = EmojiRenderer.nodeFor(st[1], 34.0);
             Label nameLbl = new Label(st[2]);
             nameLbl.setStyle("-fx-font-size: 11px; -fx-text-fill: -zc-ink-2;");
-            card.getChildren().addAll(iconLbl, nameLbl);
+            card.getChildren().addAll(iconNode, nameLbl);
 
             card.setOnMouseEntered(e -> card.setStyle("-fx-background-color: -zc-surface-2; -fx-background-radius: 10px; -fx-cursor: hand; -fx-padding: 8px;"));
             card.setOnMouseExited(e -> card.setStyle("-fx-background-color: -zc-surface-1; -fx-background-radius: 10px; -fx-cursor: hand; -fx-padding: 8px;"));

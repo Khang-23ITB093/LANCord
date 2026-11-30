@@ -118,10 +118,20 @@ public class ServerConsoleController {
 
         setRunningState(false);
         onlineView.refresh();
-        smtpHostField.setText(PREFS.get("smtpHost", "smtp.gmail.com"));
-        smtpPortField.setText(PREFS.get("smtpPort", "465"));
-        smtpUserField.setText(PREFS.get("smtpUser", ""));
-        smtpFromField.setText(PREFS.get("smtpFrom", ""));
+        edu.vku.lancord.server.mail.MailService.configureFromEnvOrPrefs();
+        if (edu.vku.lancord.server.mail.MailService.isConfigured()) {
+            smtpHostField.setText(edu.vku.lancord.server.mail.MailService.getSmtpHost());
+            smtpPortField.setText(String.valueOf(edu.vku.lancord.server.mail.MailService.getSmtpPort()));
+            smtpUserField.setText(edu.vku.lancord.server.mail.MailService.getSmtpUser());
+            smtpPassField.setText(PREFS.get("smtpPass", ""));
+            smtpFromField.setText(edu.vku.lancord.server.mail.MailService.getFromAddress());
+        } else {
+            smtpHostField.setText(PREFS.get("smtpHost", "smtp.gmail.com"));
+            smtpPortField.setText(PREFS.get("smtpPort", "465"));
+            smtpUserField.setText(PREFS.get("smtpUser", ""));
+            smtpPassField.setText(PREFS.get("smtpPass", ""));
+            smtpFromField.setText(PREFS.get("smtpFrom", ""));
+        }
         updateSmtpChip();
         startTimers();
     }
@@ -143,6 +153,11 @@ public class ServerConsoleController {
         PREFS.put("smtpHost", host);
         PREFS.put("smtpPort", String.valueOf(port));
         PREFS.put("smtpUser", user);
+        if (pass.isEmpty()) {
+            PREFS.remove("smtpPass");
+        } else {
+            PREFS.put("smtpPass", pass);
+        }
         PREFS.put("smtpFrom", from);
 
         runtime.applySmtp(host, port, user, pass, from);

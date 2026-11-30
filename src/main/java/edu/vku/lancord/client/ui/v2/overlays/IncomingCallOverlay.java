@@ -36,15 +36,20 @@ public class IncomingCallOverlay implements Initializable, Disposable {
         });
 
         acceptBtn.setOnAction(e -> {
-            ToastLayer.show(Toast.Kind.SUCCESS, "Call Connected", "Connected with Alice Nguyen");
+            String caller = callerName.getText() == null ? "Caller" : callerName.getText();
+            ToastLayer.show(Toast.Kind.SUCCESS, "Call Accepted", "Connecting with " + caller + "…");
             if (acceptHandler != null) acceptHandler.run();
             else if (ViewRouter.getMainRouter() != null) ViewRouter.getMainRouter().navigate(Route.CALL_WINDOW, null);
         });
     }
 
     public void setCaller(String name, String avatarPath, boolean isVideo, Runnable onAccept, Runnable onDecline) {
+        setCaller(0, name, avatarPath, isVideo, onAccept, onDecline);
+    }
+
+    public void setCaller(int callerId, String name, String avatarPath, boolean isVideo, Runnable onAccept, Runnable onDecline) {
         callerName.setText(name);
-        callerAvatar.setUser(name, avatarPath);
+        callerAvatar.setUser(callerId, name, avatarPath);
         callTypeLabel.setText(isVideo ? "Incoming video call" : "Incoming voice call");
         this.acceptHandler = onAccept;
         this.declineHandler = onDecline;

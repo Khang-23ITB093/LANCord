@@ -35,6 +35,7 @@ public class ServerMain {
         if (!prepareStorage()) {
             return;
         }
+        edu.vku.lancord.server.mail.MailService.configureFromEnvOrPrefs();
         if (hasFlag(args, "--seed")) {
             edu.vku.lancord.server.db.DatabaseSeeder.runSeed();
             if (hasFlag(args, "--seed-only")) {

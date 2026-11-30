@@ -36,14 +36,30 @@ public class ConversationHandler {
 
         ConversationReadRepo.markRead(userId, contextType, contextId, lastMessageId);
 
-        // Notify DM peer that message was seen
+        // Notify DM peer or online GROUP members that messages were seen
         if ("DM".equalsIgnoreCase(contextType)) {
             ClientHandler peerHandler = ServerManager.getHandler(contextId);
             if (peerHandler != null) {
                 ReadReceipt receipt = new ReadReceipt(
-                        userId, userId, lastMessageId, new Timestamp(System.currentTimeMillis())
+                        "DM", userId, userId, lastMessageId, new Timestamp(System.currentTimeMillis())
                 );
                 peerHandler.sendMessage(new Message(MessageType.READ_RECEIPT, JsonUtil.valueToTree(receipt)));
+            }
+        } else if ("GROUP".equalsIgnoreCase(contextType) && contextId > 0) {
+            int groupId = ServerManager.getGroupIdForChannelCached(contextId);
+            List<Integer> members = groupId == 1 ? List.of() : ServerManager.getGroupMembersCached(groupId);
+            ReadReceipt receipt = new ReadReceipt(
+                    "GROUP", contextId, userId, lastMessageId, new Timestamp(System.currentTimeMillis())
+            );
+            Message msg = new Message(MessageType.READ_RECEIPT, JsonUtil.valueToTree(receipt));
+            if (contextId == 1 || groupId == 1) {
+                ServerManager.broadcastExcluding(userId, msg);
+            } else {
+                for (int memberId : members) {
+                    if (memberId != userId) {
+                        ServerManager.sendToUser(memberId, msg);
+                    }
+                }
             }
         }
 

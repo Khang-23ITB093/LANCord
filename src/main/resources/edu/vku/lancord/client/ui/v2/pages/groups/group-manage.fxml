@@ -33,6 +33,8 @@
             <Label fx:id="headerSubtitle" text="Community details and management" styleClass="t-caption" />
         </VBox>
         <Region HBox.hgrow="ALWAYS" />
+        <Button fx:id="inviteBtn" text="+ Invite" styleClass="btn-outline" />
+        <Button fx:id="leaveGroupBtn" text="Leave" styleClass="btn-outline" style="-fx-text-fill: -zc-danger;" />
         <Button fx:id="openChatBtn" text="Open chat" styleClass="btn-primary" />
     </HBox>
 

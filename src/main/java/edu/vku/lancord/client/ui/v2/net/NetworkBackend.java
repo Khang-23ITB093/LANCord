@@ -44,11 +44,23 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     private static class DownloadJob {
         FileMetadata meta;
+        Path targetPath;
         Consumer<Path> done;
         Consumer<String> error;
 
-        DownloadJob(FileMetadata meta, Consumer<Path> done, Consumer<String> error) {
+        DownloadJob(FileMetadata meta, Path targetPath, Consumer<Path> done, Consumer<String> error) {
             this.meta = meta;
+            this.targetPath = targetPath;
+            this.done = done;
+            this.error = error;
+        }
+    }
+
+    private static class FetchWaiter {
+        final Consumer<Path> done;
+        final Consumer<String> error;
+
+        FetchWaiter(Consumer<Path> done, Consumer<String> error) {
             this.done = done;
             this.error = error;
         }
@@ -90,6 +102,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     private UploadJob pendingUploadInit;
     private final Map<Integer, UploadJob> uploadsAwaitingComplete = new ConcurrentHashMap<>();
     private final Map<Integer, DownloadJob> pendingDownloads = new ConcurrentHashMap<>();
+    private final Map<Integer, List<FetchWaiter>> fetchWaiters = new ConcurrentHashMap<>();
     private Consumer<List<FileMetadata>> pendingFileList;
     private final List<Consumer<FileMetadata>> fileReceivedListeners = new CopyOnWriteArrayList<>();
     private Consumer<ProfileView> pendingAvatarDone;
@@ -106,6 +119,11 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     private final List<Consumer<StreamInfo>> streamStartedListeners = new CopyOnWriteArrayList<>();
     private final List<Consumer<StreamInfo>> streamStoppedListeners = new CopyOnWriteArrayList<>();
     private final List<Consumer<CallInvite>> callInviteListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<String>> callRejectedListeners = new CopyOnWriteArrayList<>();
+    private final List<java.util.function.BiConsumer<Integer, List<ChannelItem>>> channelListListeners = new CopyOnWriteArrayList<>();
+    private final List<Runnable> groupMembershipListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<TypingStatus>> typingListeners = new CopyOnWriteArrayList<>();
+    private final List<java.util.function.BiConsumer<Integer, List<MessageReaction>>> reactionListeners = new CopyOnWriteArrayList<>();
 
     public static synchronized NetworkBackend getInstance() {
         if (instance == null) {
@@ -157,8 +175,18 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     // ─── SessionApi ─────────────────────────────────────────────────────────────
 
+    private void clearPendingAuthCallbacks() {
+        pendingLoginSuccess = null;
+        pendingLoginError = null;
+        pendingProfileSuccess = null;
+        pendingProfileError = null;
+        pendingOtpSent = null;
+        pendingOtpError = null;
+    }
+
     @Override
     public void signIn(String username, String password, Consumer<Boolean> onSuccess, Consumer<String> onError) {
+        clearPendingAuthCallbacks();
         this.pendingLoginSuccess = onSuccess;
         this.pendingLoginError = onError;
         ObjectNode node = JsonUtil.createObjectNode();
@@ -169,6 +197,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void signUp(String username, String displayName, String password, Consumer<Boolean> onSuccess, Consumer<String> onError) {
+        clearPendingAuthCallbacks();
         this.pendingLoginSuccess = onSuccess;
         this.pendingLoginError = onError;
         ObjectNode node = JsonUtil.createObjectNode();
@@ -180,6 +209,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void requestPasswordReset(String username, Consumer<String> onMaskedEmailSent, Consumer<String> onError) {
+        clearPendingAuthCallbacks();
         this.pendingOtpSent = onMaskedEmailSent;
         this.pendingOtpError = onError;
         ObjectNode node = JsonUtil.createObjectNode();
@@ -188,9 +218,26 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     }
 
     @Override
+    public void checkPasswordResetCode(String username, String code, Consumer<Boolean> onSuccess, Consumer<String> onError) {
+        clearPendingAuthCallbacks();
+        this.pendingProfileSuccess = pv -> {
+            if (onSuccess != null) onSuccess.accept(true);
+        };
+        this.pendingProfileError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("username", username);
+        node.put("code", code);
+        node.put("verifyOnly", true);
+        send(new Message(MessageType.FORGOT_PASSWORD_VERIFY, node));
+    }
+
+    @Override
     public void verifyPasswordReset(String username, String code, String newPassword, Consumer<Boolean> onSuccess, Consumer<String> onError) {
-        this.pendingLoginSuccess = onSuccess;
-        this.pendingLoginError = onError;
+        clearPendingAuthCallbacks();
+        this.pendingProfileSuccess = pv -> {
+            if (onSuccess != null) onSuccess.accept(true);
+        };
+        this.pendingProfileError = onError;
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("username", username);
         node.put("code", code);
@@ -206,6 +253,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
         }
         currentUser = null;
         AppState.getInstance().setCurrentUser(null);
+        edu.vku.lancord.client.ui.v2.app.AvatarRegistry.clearSession();
         if (onComplete != null) {
             Platform.runLater(onComplete);
         }
@@ -233,6 +281,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void updateProfile(String displayName, String avatarPath, Consumer<ProfileView> done, Consumer<String> onError) {
+        clearPendingAuthCallbacks();
         this.pendingProfileSuccess = done;
         this.pendingProfileError = onError;
         ObjectNode node = JsonUtil.createObjectNode();
@@ -245,6 +294,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void requestEmailBind(String email, Consumer<String> onMaskedEmailSent, Consumer<String> onError) {
+        clearPendingAuthCallbacks();
         this.pendingOtpSent = onMaskedEmailSent;
         this.pendingOtpError = onError;
         ObjectNode node = JsonUtil.createObjectNode();
@@ -254,6 +304,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void verifyEmailBind(String code, Consumer<ProfileView> done, Consumer<String> onError) {
+        clearPendingAuthCallbacks();
         this.pendingProfileSuccess = done;
         this.pendingProfileError = onError;
         ObjectNode node = JsonUtil.createObjectNode();
@@ -262,13 +313,25 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     }
 
     @Override
+    public void requestPasswordChange(String currentPassword, Consumer<String> onMaskedEmailSent, Consumer<String> onError) {
+        clearPendingAuthCallbacks();
+        this.pendingOtpSent = onMaskedEmailSent;
+        this.pendingOtpError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("currentPassword", currentPassword);
+        send(new Message(MessageType.PASSWORD_CHANGE_REQ, node));
+    }
+
+    @Override
     public void changePassword(String currentPassword, String code, String newPassword, Consumer<Boolean> done, Consumer<String> onError) {
         if (code == null || code.trim().isEmpty()) {
-            this.pendingOtpError = onError;
-            ObjectNode node = JsonUtil.createObjectNode();
-            node.put("currentPassword", currentPassword);
-            send(new Message(MessageType.PASSWORD_CHANGE_REQ, node));
+            requestPasswordChange(currentPassword, masked -> {
+                if (done != null) {
+                    done.accept(true);
+                }
+            }, onError);
         } else {
+            clearPendingAuthCallbacks();
             this.pendingProfileSuccess = profile -> {
                 if (done != null) {
                     done.accept(true);
@@ -359,6 +422,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("groupId", groupId);
         send(new Message(MessageType.GROUP_LEAVE, node));
+        handleGroupMembershipChanged();
         if (done != null) Platform.runLater(() -> done.accept(true));
     }
 
@@ -423,6 +487,30 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     }
 
     @Override
+    public void sendTyping(String contextType, int contextId, boolean typing) {
+        if (contextId <= 0 || connection == null || !connection.isConnected()) {
+            return;
+        }
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("contextType", contextType);
+        node.put("contextId", contextId);
+        send(new Message(typing ? MessageType.TYPING_START : MessageType.TYPING_STOP, node));
+    }
+
+    @Override
+    public void toggleReaction(int messageId, String contextType, int contextId, String reaction) {
+        if (messageId <= 0 || reaction == null || reaction.isBlank()) {
+            return;
+        }
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("messageId", messageId);
+        node.put("contextType", contextType);
+        node.put("contextId", contextId);
+        node.put("reaction", reaction);
+        send(new Message(MessageType.MESSAGE_REACTION_REQ, node));
+    }
+
+    @Override
     public EventSubscription onMessage(Consumer<ChatMessage> listener) {
         messageListeners.add(listener);
         return () -> messageListeners.remove(listener);
@@ -438,6 +526,18 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     public EventSubscription onUnreadUpdate(Consumer<ConversationItem> listener) {
         unreadListeners.add(listener);
         return () -> unreadListeners.remove(listener);
+    }
+
+    @Override
+    public EventSubscription onTyping(Consumer<TypingStatus> listener) {
+        typingListeners.add(listener);
+        return () -> typingListeners.remove(listener);
+    }
+
+    @Override
+    public EventSubscription onReaction(java.util.function.BiConsumer<Integer, List<MessageReaction>> listener) {
+        reactionListeners.add(listener);
+        return () -> reactionListeners.remove(listener);
     }
 
     // ─── GroupAdminApi ──────────────────────────────────────────────────────────
@@ -523,18 +623,33 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     @Override
     public void joinRoom(int channelId, Consumer<RoomState> done) {
         this.pendingRoomState = done;
+        int gId = AppState.getInstance().getSelectedGroup() != null
+                ? AppState.getInstance().getSelectedGroup().getId() : 0;
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("channelId", channelId);
-        node.put("groupId", 0);
+        node.put("groupId", gId);
         send(new Message(MessageType.ROOM_JOIN, node));
     }
 
     @Override
     public void leaveRoom(int channelId, Runnable done) {
+        int gId = AppState.getInstance().getSelectedGroup() != null
+                ? AppState.getInstance().getSelectedGroup().getId() : 0;
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("channelId", channelId);
+        node.put("groupId", gId);
         send(new Message(MessageType.ROOM_LEAVE, node));
         if (done != null) Platform.runLater(done);
+    }
+
+    @Override
+    public void updateRoomMedia(int channelId, boolean camOn, boolean micOn, boolean sharing) {
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("channelId", channelId);
+        node.put("camOn", camOn);
+        node.put("micOn", micOn);
+        node.put("sharing", sharing);
+        send(new Message(MessageType.ROOM_MEDIA_UPDATE, node));
     }
 
     @Override
@@ -621,6 +736,33 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
         return () -> callInviteListeners.remove(listener);
     }
 
+    public EventSubscription onCallRejected(Consumer<String> listener) {
+        callRejectedListeners.add(listener);
+        return () -> callRejectedListeners.remove(listener);
+    }
+
+    public EventSubscription onChannelListUpdated(java.util.function.BiConsumer<Integer, List<ChannelItem>> listener) {
+        channelListListeners.add(listener);
+        return () -> channelListListeners.remove(listener);
+    }
+
+    public EventSubscription onGroupMembershipChanged(Runnable listener) {
+        groupMembershipListeners.add(listener);
+        return () -> groupMembershipListeners.remove(listener);
+    }
+
+    void handleChannelListUpdated(int groupId, List<ChannelItem> channels) {
+        for (var listener : channelListListeners) {
+            listener.accept(groupId, channels);
+        }
+    }
+
+    void handleGroupMembershipChanged() {
+        for (Runnable listener : groupMembershipListeners) {
+            listener.run();
+        }
+    }
+
     void handleStreamStarted(StreamInfo info) {
         for (Consumer<StreamInfo> listener : streamStartedListeners) {
             listener.accept(info);
@@ -636,6 +778,12 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     void handleCallInvite(CallInvite invite) {
         for (Consumer<CallInvite> listener : callInviteListeners) {
             listener.accept(invite);
+        }
+    }
+
+    void handleCallRejected(String receiverName) {
+        for (Consumer<String> listener : callRejectedListeners) {
+            listener.accept(receiverName);
         }
     }
 
@@ -704,7 +852,56 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
             }
             return;
         }
-        pendingDownloads.put(meta.getId(), new DownloadJob(meta, done, onError));
+        pendingDownloads.put(meta.getId(), new DownloadJob(meta, null, done, onError));
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("fileId", meta.getId());
+        send(new Message(MessageType.DOWNLOAD_FILE_REQ, node));
+    }
+
+    @Override
+    public void fetch(FileMetadata meta, Consumer<Path> done, Consumer<String> onError) {
+        if (meta == null || meta.getId() <= 0) {
+            if (onError != null) {
+                Platform.runLater(() -> onError.accept("Invalid media file"));
+            }
+            return;
+        }
+        Path cachePath = FileStore.mediaCachePath(meta.getId(), meta.getOriginalName());
+        try {
+            if (Files.exists(cachePath) && Files.size(cachePath) > 0) {
+                if (done != null) {
+                    Platform.runLater(() -> done.accept(cachePath));
+                }
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+
+        List<FetchWaiter> waiters = fetchWaiters.computeIfAbsent(meta.getId(), k -> new CopyOnWriteArrayList<>());
+        boolean isFirst = waiters.isEmpty();
+        waiters.add(new FetchWaiter(done, onError));
+
+        if (!isFirst) {
+            return;
+        }
+
+        pendingDownloads.put(meta.getId(), new DownloadJob(meta, cachePath,
+                path -> {
+                    List<FetchWaiter> list = fetchWaiters.remove(meta.getId());
+                    if (list != null) {
+                        for (FetchWaiter w : list) {
+                            if (w.done != null) w.done.accept(path);
+                        }
+                    }
+                },
+                err -> {
+                    List<FetchWaiter> list = fetchWaiters.remove(meta.getId());
+                    if (list != null) {
+                        for (FetchWaiter w : list) {
+                            if (w.error != null) w.error.accept(err);
+                        }
+                    }
+                }));
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("fileId", meta.getId());
         send(new Message(MessageType.DOWNLOAD_FILE_REQ, node));
@@ -756,7 +953,12 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
         }
         Thread saver = new Thread(() -> {
             try {
-                Path target = FileStore.uniqueDownloadPath(job.meta.getOriginalName());
+                Path target = job.targetPath != null
+                        ? job.targetPath
+                        : FileStore.uniqueDownloadPath(job.meta.getOriginalName());
+                if (target.getParent() != null) {
+                    Files.createDirectories(target.getParent());
+                }
                 Files.write(target, data == null ? new byte[0] : data);
                 if (job.done != null) {
                     Platform.runLater(() -> job.done.accept(target));
@@ -837,4 +1039,6 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     List<Consumer<Set<Integer>>> getOnlineUsersListeners() { return onlineUsersListeners; }
     List<Consumer<RoomState>> getRoomStateListeners() { return roomStateListeners; }
     List<Consumer<User>> getIncomingCallListeners() { return incomingCallListeners; }
+    List<Consumer<TypingStatus>> getTypingListeners() { return typingListeners; }
+    List<java.util.function.BiConsumer<Integer, List<MessageReaction>>> getReactionListeners() { return reactionListeners; }
 }

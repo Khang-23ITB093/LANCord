@@ -6,9 +6,13 @@ import edu.vku.lancord.common.model.*;
 import edu.vku.lancord.common.protocol.JsonUtil;
 import edu.vku.lancord.common.protocol.Message;
 import edu.vku.lancord.common.protocol.MessageType;
+import edu.vku.lancord.server.db.ChannelRepo;
+import edu.vku.lancord.server.db.ConversationReadRepo;
 import edu.vku.lancord.server.db.FileRepo;
 import edu.vku.lancord.server.db.GroupRepo;
 import edu.vku.lancord.server.db.MessageRepo;
+import edu.vku.lancord.server.db.ProfileRepo;
+import edu.vku.lancord.server.db.ReactionRepo;
 import edu.vku.lancord.server.db.UserRepo;
 import edu.vku.lancord.server.observe.EventKind;
 import edu.vku.lancord.server.observe.ServerEventBus;
@@ -270,6 +274,18 @@ public class ClientHandler implements Runnable {
                 case ROOM_LEAVE:
                     GroupHandler.handleRoomLeave(this, payload);
                     break;
+                case ROOM_MEDIA_UPDATE:
+                    GroupHandler.handleRoomMediaUpdate(this, payload);
+                    break;
+                case TYPING_START:
+                    handleTyping(true, payload);
+                    break;
+                case TYPING_STOP:
+                    handleTyping(false, payload);
+                    break;
+                case MESSAGE_REACTION_REQ:
+                    handleMessageReaction(payload);
+                    break;
                 default:
                     ServerEventBus.publish(EventKind.UNKNOWN_MESSAGE, displayName(), "type=" + msg.getType());
             }
@@ -296,7 +312,8 @@ public class ClientHandler implements Runnable {
         this.user = u;
         if (ServerManager.registerUser(u, this)) {
             ServerEventBus.publish(EventKind.LOGIN_OK, u.getUsername(), "#" + u.getId() + " · " + remoteAddress);
-            sendMessage(new Message(MessageType.LOGIN_RESP, JsonUtil.valueToTree(u)));
+            ProfileView profile = ProfileRepo.getProfile(u.getId());
+            sendMessage(new Message(MessageType.LOGIN_RESP, JsonUtil.valueToTree(profile != null ? profile : u)));
             ConversationHandler.pushConversationsAndUnread(this);
         } else {
             ServerEventBus.publish(EventKind.LOGIN_FAIL, u.getUsername(), "server không nhận phiên mới");
@@ -377,6 +394,9 @@ public class ClientHandler implements Runnable {
         
         ChatMessage chatMsg = MessageRepo.saveMessage(user.getId(), t, receiverId, content, kind);
         chatMsg.setSenderName(user.getUsername());
+        chatMsg.setSenderDisplayName(user.getDisplayName());
+        chatMsg.setSenderAvatarPath(user.getAvatarPath());
+        ServerManager.clearTyping(user.getId(), t, receiverId);
 
         String target = type == MessageType.SEND_DM ? "#" + receiverId : "nhóm #" + receiverId;
         ServerEventBus.publish(type == MessageType.SEND_DM ? EventKind.CHAT_DM : EventKind.CHAT_GROUP,
@@ -393,8 +413,18 @@ public class ClientHandler implements Runnable {
             if (receiverId == 1) { // General Channel
                 ServerManager.broadcast(notifyMsg);
             } else {
-                List<Integer> members = GroupRepo.getGroupMembers(receiverId); // receiverId is groupId here
-                ServerManager.sendToUsers(members, notifyMsg);
+                // Với tin nhắn GROUP, receiverId là channel_id -> cần tra group_id từ ChannelRepo.
+                ChannelItem channel = ChannelRepo.getChannel(receiverId);
+                int targetGroupId = (channel != null && channel.getGroupId() > 0) ? channel.getGroupId() : receiverId;
+                if (targetGroupId == 1) {
+                    ServerManager.broadcast(notifyMsg);
+                } else {
+                    List<Integer> members = GroupRepo.getGroupMembers(targetGroupId);
+                    ServerManager.sendToUsers(members, notifyMsg);
+                    if (!members.contains(user.getId())) {
+                        sendMessage(notifyMsg);
+                    }
+                }
             }
         }
     }
@@ -454,11 +484,18 @@ public class ClientHandler implements Runnable {
                     if (meta.getContextId() == 1) { // General Channel
                         ServerManager.broadcastExcluding(user.getId(), notifyMsg);
                     } else {
-                        List<Integer> members = GroupRepo.getGroupMembers(meta.getContextId());
-                        // Exclude uploader from notify (they already got FILE_UPLOAD_COMPLETE)
-                        for (int memberId : members) {
-                            if (memberId != user.getId()) {
-                                ServerManager.sendToUser(memberId, notifyMsg);
+                        ChannelItem channel = ChannelRepo.getChannel(meta.getContextId());
+                        int targetGroupId = (channel != null && channel.getGroupId() > 0)
+                                ? channel.getGroupId() : meta.getContextId();
+                        if (targetGroupId == 1) {
+                            ServerManager.broadcastExcluding(user.getId(), notifyMsg);
+                        } else {
+                            List<Integer> members = GroupRepo.getGroupMembers(targetGroupId);
+                            // Exclude uploader from notify (they already got FILE_UPLOAD_COMPLETE)
+                            for (int memberId : members) {
+                                if (memberId != user.getId()) {
+                                    ServerManager.sendToUser(memberId, notifyMsg);
+                                }
                             }
                         }
                     }
@@ -540,7 +577,12 @@ public class ClientHandler implements Runnable {
         Message msg = new Message(MessageType.STREAM_STOPPED, notifyNode);
         
         if ("DM".equals(contextType)) {
-            ServerManager.sendToUser(groupId, msg);
+            if (groupId > 0) {
+                ServerManager.sendToUser(groupId, msg);
+            }
+            if (!ServerManager.isStreamActive(channelId)) {
+                ServerManager.releaseMulticastIpForChannel(channelId);
+            }
         } else {
             if (groupId == 1) { // General Channel
                 ServerManager.broadcast(msg);
@@ -627,6 +669,8 @@ public class ClientHandler implements Runnable {
         ObjectNode resp = JsonUtil.createObjectNode();
         resp.put("type", type);
         resp.put("contextId", contextId);
+        resp.put("peerLastReadMessageId",
+                ConversationReadRepo.getPeerLastReadMessageId(type, user.getId(), contextId));
         resp.set("messages", JsonUtil.valueToTree(history));
 
         sendMessage(new Message(MessageType.CHAT_HISTORY_RESP, resp));
@@ -661,6 +705,90 @@ public class ClientHandler implements Runnable {
         resp.set("files", JsonUtil.valueToTree(files));
 
         sendMessage(new Message(MessageType.FILES_IN_CONTEXT_RESP, resp));
+    }
+
+    private void handleTyping(boolean typing, JsonNode payload) {
+        if (payload == null) {
+            return;
+        }
+        String contextType = payload.path("contextType").asText("DM");
+        int contextId = payload.path("contextId").asInt(0);
+        if (contextId <= 0) {
+            return;
+        }
+        String normType = "DM".equalsIgnoreCase(contextType) ? "DM" : "GROUP";
+        if (!ServerManager.shouldForwardTyping(user.getId(), normType, contextId, typing)) {
+            return;
+        }
+        TypingStatus status = new TypingStatus(normType, contextId, user.getId(), user.getDisplayName(), typing);
+        Message outMsg = new Message(typing ? MessageType.TYPING_START : MessageType.TYPING_STOP,
+                JsonUtil.valueToTree(status));
+
+        if ("DM".equals(normType)) {
+            ServerManager.sendToUser(contextId, outMsg);
+        } else if (contextId == 1) {
+            ServerManager.broadcastExcluding(user.getId(), outMsg);
+        } else {
+            int groupId = ServerManager.getGroupIdForChannelCached(contextId);
+            if (groupId == 1) {
+                ServerManager.broadcastExcluding(user.getId(), outMsg);
+            } else {
+                for (int memberId : ServerManager.getGroupMembersCached(groupId)) {
+                    if (memberId != user.getId()) {
+                        ServerManager.sendToUser(memberId, outMsg);
+                    }
+                }
+            }
+        }
+    }
+
+    private void handleMessageReaction(JsonNode payload) throws Exception {
+        if (payload == null) {
+            return;
+        }
+        int messageId = payload.path("messageId").asInt(0);
+        String reaction = payload.path("reaction").asText("").trim().toUpperCase(Locale.ROOT);
+        if (messageId <= 0 || (!"HEART".equals(reaction) && !"HAHA".equals(reaction)
+                && !"ANGRY".equals(reaction) && !"SAD".equals(reaction))) {
+            return;
+        }
+
+        ChatMessage targetMsg = MessageRepo.getMessageById(messageId);
+        if (targetMsg == null || targetMsg.getSenderId() == user.getId()) {
+            return;
+        }
+
+        List<MessageReaction> updated = ReactionRepo.toggleReaction(messageId, user.getId(), reaction);
+        String ctxType = "DM".equalsIgnoreCase(targetMsg.getType()) ? "DM" : "GROUP";
+        int ctxId = targetMsg.getReceiverId();
+
+        ObjectNode notify = JsonUtil.createObjectNode();
+        notify.put("messageId", messageId);
+        notify.put("contextType", ctxType);
+        notify.put("contextId", ctxId);
+        notify.put("senderId", targetMsg.getSenderId());
+        notify.set("reactions", JsonUtil.valueToTree(updated));
+        Message outMsg = new Message(MessageType.MESSAGE_REACTION_NOTIFY, notify);
+
+        if ("DM".equals(ctxType)) {
+            ServerManager.sendToUser(targetMsg.getSenderId(), outMsg);
+            if (targetMsg.getReceiverId() != targetMsg.getSenderId()) {
+                ServerManager.sendToUser(targetMsg.getReceiverId(), outMsg);
+            }
+        } else if (ctxId == 1) {
+            ServerManager.broadcast(outMsg);
+        } else {
+            int groupId = ServerManager.getGroupIdForChannelCached(ctxId);
+            if (groupId == 1) {
+                ServerManager.broadcast(outMsg);
+            } else {
+                List<Integer> members = ServerManager.getGroupMembersCached(groupId);
+                ServerManager.sendToUsers(members, outMsg);
+                if (!members.contains(user.getId())) {
+                    sendMessage(outMsg);
+                }
+            }
+        }
     }
 
     private String displayName() {

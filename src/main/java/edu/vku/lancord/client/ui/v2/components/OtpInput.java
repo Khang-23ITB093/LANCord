@@ -20,6 +20,7 @@ public class OtpInput extends HBox {
 
     private TextField[] boxes;
     private Consumer<String> onComplete;
+    private Consumer<String> onChanged;
 
     public OtpInput() {
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/edu/vku/lancord/client/ui/v2/components/otp-input.fxml"));
@@ -38,9 +39,8 @@ public class OtpInput extends HBox {
 
             tf.textProperty().addListener((obs, oldVal, newVal) -> {
                 if (newVal != null && newVal.length() > 1) {
-                    if (index == 0 && newVal.length() >= 6) {
-                        // Handle paste of 6 digits
-                        String pasted = newVal.replaceAll("\\D", "");
+                    String pasted = newVal.replaceAll("\\D", "");
+                    if (index == 0 && pasted.length() >= 6) {
                         for (int j = 0; j < Math.min(boxes.length, pasted.length()); j++) {
                             boxes[j].setText(String.valueOf(pasted.charAt(j)));
                         }
@@ -48,10 +48,15 @@ public class OtpInput extends HBox {
                         checkComplete();
                         return;
                     }
-                    tf.setText(newVal.substring(newVal.length() - 1));
+                    String lastChar = pasted.isEmpty() ? "" : pasted.substring(pasted.length() - 1);
+                    tf.setText(lastChar);
                     return;
                 }
                 if (newVal != null && !newVal.isEmpty()) {
+                    if (!Character.isDigit(newVal.charAt(0))) {
+                        tf.setText("");
+                        return;
+                    }
                     setError(false);
                     if (index < boxes.length - 1) {
                         boxes[index + 1].requestFocus();
@@ -108,8 +113,15 @@ public class OtpInput extends HBox {
         this.onComplete = consumer;
     }
 
+    public void setOnChanged(Consumer<String> consumer) {
+        this.onChanged = consumer;
+    }
+
     private void checkComplete() {
         String code = getCode();
+        if (onChanged != null) {
+            onChanged.accept(code);
+        }
         if (code.length() == boxes.length) {
             if (onComplete != null) {
                 onComplete.accept(code);

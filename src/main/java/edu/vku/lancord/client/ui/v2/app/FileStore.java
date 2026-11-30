@@ -42,6 +42,41 @@ public final class FileStore {
         return ensure(baseDir().resolve("voice"));
     }
 
+    public static Path mediaDir() {
+        return ensure(baseDir().resolve("media"));
+    }
+
+    public static String safeName(String originalName) {
+        if (originalName == null || originalName.isBlank()) {
+            return "file";
+        }
+        String base = Paths.get(originalName).getFileName().toString();
+        return base.replaceAll("[\\\\/:*?\"<>|]", "_");
+    }
+
+    public static Path mediaCachePath(int fileId, String originalName) {
+        return mediaDir().resolve(fileId + "_" + safeName(originalName));
+    }
+
+    /** Tìm file đã có trên máy (trong thư mục downloads/ hoặc media/). */
+    public static java.io.File findExistingFile(int fileId, String originalName) {
+        if (originalName == null || originalName.isBlank()) {
+            return null;
+        }
+        String safe = safeName(originalName);
+        Path dl = downloadDir().resolve(safe);
+        if (Files.exists(dl)) {
+            return dl.toFile();
+        }
+        if (fileId > 0) {
+            Path media = mediaCachePath(fileId, originalName);
+            if (Files.exists(media)) {
+                return media.toFile();
+            }
+        }
+        return null;
+    }
+
     public static Path ensure(Path dir) {
         try {
             Files.createDirectories(dir);

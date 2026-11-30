@@ -1,6 +1,8 @@
 package edu.vku.lancord.common.model;
 
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ChatMessage {
     private int id;
@@ -15,6 +17,7 @@ public class ChatMessage {
     private String senderDisplayName;
     private String senderAvatarPath;
     private String kind = "TEXT";
+    private List<MessageReaction> reactions = new ArrayList<>();
 
     public ChatMessage() {}
 
@@ -47,4 +50,8 @@ public class ChatMessage {
     public void setSenderAvatarPath(String senderAvatarPath) { this.senderAvatarPath = senderAvatarPath; }
     public String getKind() { return kind; }
     public void setKind(String kind) { this.kind = kind; }
+    public List<MessageReaction> getReactions() { return reactions; }
+    public void setReactions(List<MessageReaction> reactions) {
+        this.reactions = reactions != null ? reactions : new ArrayList<>();
+    }
 }

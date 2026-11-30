@@ -216,6 +216,12 @@ public class GroupHandler {
     public static void handleRoomJoin(ClientHandler client, JsonNode payload) throws Exception {
         int channelId = payload.path("channelId").asInt();
         int groupId = payload.path("groupId").asInt();
+        if (groupId <= 0) {
+            ChannelItem ch = ChannelRepo.getChannel(channelId);
+            if (ch != null) {
+                groupId = ch.getGroupId();
+            }
+        }
         User u = client.getUser();
 
         RoomParticipant p = new RoomParticipant(u.getId(), u.getUsername(), u.getDisplayName(), 0, false, false, false);
@@ -231,13 +237,26 @@ public class GroupHandler {
 
         // Gửi thông tin IP và RoomState cho client tham gia
         client.sendMessage(new Message(MessageType.ROOM_STATE, res));
-        // Broadcast trạng thái mới cho các client khác
-        broadcastToGroup(groupId, new Message(MessageType.ROOM_STATE, res));
+        // Broadcast trạng thái mới cho các client khác trong group
+        if (groupId > 0) {
+            broadcastToGroup(groupId, new Message(MessageType.ROOM_STATE, res));
+        }
     }
 
     public static void handleRoomLeave(ClientHandler client, JsonNode payload) throws Exception {
         int channelId = payload.path("channelId").asInt();
         int groupId = payload.path("groupId").asInt();
+        if (groupId <= 0) {
+            RoomState existing = ServerManager.getRoomState(channelId);
+            if (existing != null && existing.getGroupId() > 0) {
+                groupId = existing.getGroupId();
+            } else {
+                ChannelItem ch = ChannelRepo.getChannel(channelId);
+                if (ch != null) {
+                    groupId = ch.getGroupId();
+                }
+            }
+        }
         RoomState remaining = ServerManager.leaveRoom(channelId, client.getUser().getId());
 
         ObjectNode res = JsonUtil.createObjectNode();
@@ -248,11 +267,45 @@ public class GroupHandler {
         } else {
             res.set("roomState", JsonUtil.valueToTree(new RoomState(channelId, groupId, List.of(), 0)));
         }
-        broadcastToGroup(groupId, new Message(MessageType.ROOM_STATE, res));
+        if (groupId > 0) {
+            broadcastToGroup(groupId, new Message(MessageType.ROOM_STATE, res));
+        } else {
+            client.sendMessage(new Message(MessageType.ROOM_STATE, res));
+        }
+    }
+
+    /** Đồng bộ trạng thái Mic/Cam/Share Screen của thành viên trong bất kỳ Room nào. */
+    public static void handleRoomMediaUpdate(ClientHandler client, JsonNode payload) throws Exception {
+        int channelId = payload.path("channelId").asInt();
+        boolean camOn = payload.path("camOn").asBoolean(false);
+        boolean micOn = payload.path("micOn").asBoolean(false);
+        boolean sharing = payload.path("sharing").asBoolean(false);
+
+        RoomState state = ServerManager.updateParticipantMedia(channelId, client.getUser().getId(), camOn, micOn, sharing);
+        if (state == null) {
+            return;
+        }
+        int groupId = state.getGroupId();
+        if (groupId <= 0) {
+            ChannelItem ch = ChannelRepo.getChannel(channelId);
+            if (ch != null) {
+                groupId = ch.getGroupId();
+            }
+        }
+        ObjectNode res = JsonUtil.createObjectNode();
+        res.put("channelId", channelId);
+        res.put("groupId", groupId);
+        res.set("roomState", JsonUtil.valueToTree(state));
+        if (groupId > 0) {
+            broadcastToGroup(groupId, new Message(MessageType.ROOM_STATE, res));
+        } else {
+            client.sendMessage(new Message(MessageType.ROOM_STATE, res));
+        }
     }
 
     private static void broadcastToGroup(int groupId, Message message) {
         try {
+            ServerManager.invalidateGroupCache(groupId);
             List<Integer> memberIds = GroupRepo.getGroupMembers(groupId);
             ServerManager.sendToUsers(memberIds, message);
         } catch (Exception e) {

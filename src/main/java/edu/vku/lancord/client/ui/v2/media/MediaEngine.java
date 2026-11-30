@@ -4,18 +4,21 @@ import edu.vku.lancord.client.media.AudioCaptureThread;
 import edu.vku.lancord.client.media.AudioPlaybackRenderer;
 import edu.vku.lancord.client.media.ScreenCaptureThread;
 import edu.vku.lancord.client.media.WebcamCaptureThread;
+import edu.vku.lancord.client.udp.UDPHeader;
+import edu.vku.lancord.client.udp.UDPStreamReceiver;
+import edu.vku.lancord.client.udp.UDPStreamSender;
 import edu.vku.lancord.client.ui.v2.api.CallInvite;
 import edu.vku.lancord.client.ui.v2.api.EventSubscription;
 import edu.vku.lancord.client.ui.v2.api.StreamInfo;
 import edu.vku.lancord.client.ui.v2.app.BackendProvider;
 import edu.vku.lancord.client.ui.v2.app.ConnectionManager;
+import edu.vku.lancord.client.ui.v2.components.ChatCallCard;
 import edu.vku.lancord.client.ui.v2.components.Icon;
 import edu.vku.lancord.client.ui.v2.components.Toast;
 import edu.vku.lancord.client.ui.v2.components.ToastLayer;
+import edu.vku.lancord.client.ui.v2.router.Route;
+import edu.vku.lancord.client.ui.v2.router.ViewRouter;
 import edu.vku.lancord.client.ui.v2.state.AppState;
-import edu.vku.lancord.client.udp.UDPHeader;
-import edu.vku.lancord.client.udp.UDPStreamReceiver;
-import edu.vku.lancord.client.udp.UDPStreamSender;
 import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.geometry.Pos;
@@ -34,12 +37,13 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.net.InetAddress;
+import java.util.function.Consumer;
 
 /**
- * Engine media của UI v2: gọi DM (thoại/video) và share màn hình trong group/room.
+ * Engine media của UI v2: gọi DM (thoại/video) và share màn hình/camera trong group/room.
  *
- * <p>Dùng lại toàn bộ hạ tầng UDP + capture của v1 (`client.udp`, `client.media`) nhưng
- * tách khỏi `MainController` để UI v2 gọi được.</p>
+ * <p>Dùng lại toàn bộ hạ tầng UDP + capture của v1 ({@code client.udp}, {@code client.media})
+ * nhưng điều phối hiển thị qua overlay của {@code AppShellController}.</p>
  */
 public final class MediaEngine {
 
@@ -59,19 +63,38 @@ public final class MediaEngine {
     private String contextType = "";
     private int channelId;
     private int groupId;
+    private int peerUserId;
+    private String peerName = "";
     private boolean videoCall;
     private boolean sharingScreen;
+    private boolean micMuted;
+    private boolean camEnabled;
+    private boolean calling;
     private boolean joined;
+    private long callStartTimeMs;
 
     private Stage callStage;
     private ImageView remoteView;
     private Label statusLabel;
     private CallInvite lastInvite;
 
-    private java.util.function.Consumer<CallInvite> incomingCallHandler;
+    private Consumer<CallInvite> incomingCallHandler;
+    private Runnable showCallWindowHandler;
+    private Runnable hideCallWindowHandler;
+    private Consumer<Image> remoteFrameListener;
+    private Consumer<Image> localFrameListener;
+    private java.util.function.BiConsumer<Byte, Image> roomFrameListener;
+    private Runnable callStateChangedListener;
     private Runnable stateHandler;
+
+    private String roomMulticastIp;
+    private int roomChannelId;
+    private byte roomSenderId;
+
     private EventSubscription streamStartedSub;
     private EventSubscription streamStoppedSub;
+    private EventSubscription callInviteSub;
+    private EventSubscription callRejectedSub;
 
     private MediaEngine() {
     }
@@ -82,7 +105,7 @@ public final class MediaEngine {
         }
         streamStartedSub = BackendProvider.backend().onStreamStarted(this::onStreamStarted);
         streamStoppedSub = BackendProvider.backend().onStreamStopped(this::onStreamStopped);
-        BackendProvider.backend().onCallInvite(invite -> {
+        callInviteSub = BackendProvider.backend().onCallInvite(invite -> {
             lastInvite = invite;
             if (incomingCallHandler != null) {
                 incomingCallHandler.accept(invite);
@@ -90,40 +113,271 @@ public final class MediaEngine {
                 ToastLayer.show(Toast.Kind.INFO, "Incoming call", invite.callerName);
             }
         });
+        callRejectedSub = BackendProvider.backend().onCallRejected(this::onCallRejected);
     }
 
-    public void setIncomingCallHandler(java.util.function.Consumer<CallInvite> handler) {
+    public void setIncomingCallHandler(Consumer<CallInvite> handler) {
         this.incomingCallHandler = handler;
+    }
+
+    public void setShowCallWindowHandler(Runnable handler) {
+        this.showCallWindowHandler = handler;
+    }
+
+    public void setHideCallWindowHandler(Runnable handler) {
+        this.hideCallWindowHandler = handler;
     }
 
     public void setStateHandler(Runnable handler) {
         this.stateHandler = handler;
     }
 
+    public void setRemoteFrameListener(Consumer<Image> listener) {
+        this.remoteFrameListener = listener;
+    }
+
+    public void setLocalFrameListener(Consumer<Image> listener) {
+        this.localFrameListener = listener;
+    }
+
+    public void setCallStateChangedListener(Runnable listener) {
+        this.callStateChangedListener = listener;
+    }
+
+    public void setRoomFrameListener(java.util.function.BiConsumer<Byte, Image> listener) {
+        this.roomFrameListener = listener;
+    }
+
+    public void setRoomTransport(int channelId, String multicastIp, int senderId) {
+        this.roomChannelId = channelId;
+        this.roomMulticastIp = multicastIp;
+        if (senderId > 0) {
+            this.roomSenderId = (byte) senderId;
+        }
+    }
+
+    public byte getMyRoomSenderId() {
+        return roomSenderId;
+    }
+
+    /** Chuẩn bị trạng thái sạch khi mở 1 room mới trước lúc ROOM_JOIN phản hồi. */
+    public void prepareRoomSession(int channelId, int groupId, String roomName) {
+        if (joined && "GROUP".equals(contextType) && this.channelId == channelId) {
+            return;
+        }
+        stopMediaResourcesOnly();
+        this.contextType = "GROUP";
+        this.channelId = channelId;
+        this.groupId = groupId;
+        this.peerUserId = 0;
+        this.peerName = roomName != null ? roomName : "Room";
+        this.joined = false;
+        this.calling = false;
+        this.micMuted = true;
+        this.camEnabled = false;
+        this.sharingScreen = false;
+        this.roomChannelId = 0;
+        this.roomMulticastIp = null;
+        this.roomSenderId = 0;
+    }
+
+    public void ensureRoomMediaJoined(int channelId, int groupId, String roomName) {
+        if (joined && "GROUP".equals(contextType) && this.channelId == channelId) {
+            return;
+        }
+        if (roomChannelId != channelId || roomMulticastIp == null || roomMulticastIp.isBlank() || roomSenderId == 0) {
+            return;
+        }
+        boolean wantMic = "GROUP".equals(contextType) && this.channelId == channelId && !this.micMuted;
+        boolean wantCam = "GROUP".equals(contextType) && this.channelId == channelId && this.camEnabled;
+        boolean wantShare = "GROUP".equals(contextType) && this.channelId == channelId && this.sharingScreen;
+
+        stopMediaResourcesOnly();
+        this.contextType = "GROUP";
+        this.channelId = channelId;
+        this.groupId = groupId;
+        this.peerUserId = 0;
+        this.peerName = roomName != null ? roomName : "Room";
+        this.joined = true;
+        this.calling = false;
+        this.micMuted = !wantMic;
+        this.camEnabled = false;
+        this.sharingScreen = false;
+        this.callStartTimeMs = System.currentTimeMillis();
+
+        try {
+            InetAddress local = ConnectionManager.connection() == null ? null
+                    : ConnectionManager.connection().getLocalAddress();
+            try {
+                playback = new AudioPlaybackRenderer();
+            } catch (Exception audioEx) {
+                System.err.println("[MediaEngine] Room audio playback unavailable: " + audioEx.getMessage());
+                playback = null;
+            }
+            sender = new UDPStreamSender(roomMulticastIp, 9999, roomSenderId, local);
+            receiver = new UDPStreamReceiver(roomMulticastIp, 9999, this::onMedia, local);
+            receiver.start();
+            if (wantMic) {
+                startAudioCapture();
+            }
+            if (wantShare) {
+                startScreenCapture();
+            } else if (wantCam) {
+                startWebcamCapture();
+            }
+        } catch (Exception e) {
+            this.joined = false;
+            stopMediaResourcesOnly();
+            ToastLayer.show(Toast.Kind.ERROR, "Room Media", "Cannot join room media: " + e.getMessage());
+        }
+    }
+
+    /** Rời media của Voice Lounge cục bộ mà không phát STREAM_STOP làm tắt cuộc họp người khác. */
+    public void leaveRoomMediaOnly() {
+        stopMediaResourcesOnly();
+        this.joined = false;
+        this.calling = false;
+        this.camEnabled = false;
+        this.sharingScreen = false;
+        this.micMuted = true;
+        this.callStartTimeMs = 0L;
+        this.roomChannelId = 0;
+        this.roomMulticastIp = null;
+        this.roomSenderId = 0;
+        notifyStateHandlers();
+    }
+
     public boolean isActive() {
         return joined;
+    }
+
+    public boolean isInCallOrCalling() {
+        return joined || calling;
+    }
+
+    public String getPeerName() {
+        if (peerName != null && !peerName.isBlank()) {
+            return peerName;
+        }
+        var selected = AppState.getInstance().getSelectedConversation();
+        if (selected != null && selected.getTitle() != null && !selected.getTitle().isBlank()) {
+            return selected.getTitle();
+        }
+        return contextType.equals("DM") ? "Peer #" + peerUserId : "Live Stream";
+    }
+
+    public int getPeerUserId() {
+        return peerUserId;
+    }
+
+    public boolean isVideoCall() {
+        return videoCall;
+    }
+
+    public boolean isMicMuted() {
+        return micMuted;
+    }
+
+    public boolean isCamEnabled() {
+        return camEnabled;
+    }
+
+    public boolean isSharingScreen() {
+        return sharingScreen;
+    }
+
+    public long getCallStartTimeMs() {
+        return callStartTimeMs;
+    }
+
+    public void toggleMic() {
+        micMuted = !micMuted;
+        if (audio != null) {
+            audio.setMuted(micMuted);
+        } else if (sender != null && !micMuted) {
+            startAudioCapture();
+        }
+    }
+
+    public void toggleCam() {
+        if (sender == null) {
+            camEnabled = !camEnabled;
+            videoCall = camEnabled;
+            return;
+        }
+        if (camEnabled) {
+            stopWebcamCapture();
+            camEnabled = false;
+        } else {
+            if (sharingScreen) {
+                stopScreenCapture();
+                sharingScreen = false;
+            }
+            startWebcamCapture();
+        }
+    }
+
+    public void toggleScreenShare() {
+        if (sender == null) {
+            sharingScreen = !sharingScreen;
+            return;
+        }
+        if (sharingScreen) {
+            stopScreenCapture();
+            sharingScreen = false;
+        } else {
+            if (camEnabled) {
+                stopWebcamCapture();
+                camEnabled = false;
+            }
+            startScreenCapture();
+        }
     }
 
     // ─── Gọi DM ────────────────────────────────────────────────────────────────
 
     public void startDirectCall(int peerUserId, String peerName, boolean video) {
-        contextType = "DM";
-        channelId = peerUserId;
-        groupId = 0;
-        videoCall = video;
+        if (joined || calling) {
+            ToastLayer.show(Toast.Kind.INFO, "Call", "Already in a call");
+            if (showCallWindowHandler != null) {
+                showCallWindowHandler.run();
+            }
+            return;
+        }
+        this.contextType = "DM";
+        this.channelId = AppState.getInstance().getCurrentUser() != null
+                ? AppState.getInstance().getCurrentUser().getId() : peerUserId;
+        this.groupId = 0;
+        this.peerUserId = peerUserId;
+        this.peerName = peerName;
+        this.videoCall = video;
+        this.camEnabled = video;
+        this.micMuted = false;
+        this.sharingScreen = false;
+        this.calling = true;
+        this.joined = false;
+        this.callStartTimeMs = 0L;
+
         BackendProvider.backend().callRequest(peerUserId, video);
-        ToastLayer.show(Toast.Kind.INFO, video ? "Video call" : "Voice call", "Calling " + peerName + "…");
+        openCallUI(null);
     }
 
     public void acceptCurrentInvite() {
         if (lastInvite == null) {
             return;
         }
-        BackendProvider.backend().callAccept(lastInvite.callerId, lastInvite.video);
-        contextType = "DM";
-        channelId = lastInvite.callerId;
-        groupId = 0;
-        videoCall = lastInvite.video;
+        CallInvite invite = lastInvite;
+        this.contextType = "DM";
+        this.channelId = invite.callerId;
+        this.groupId = 0;
+        this.peerUserId = invite.callerId;
+        this.peerName = invite.callerName;
+        this.videoCall = invite.video;
+        this.camEnabled = invite.video;
+        this.micMuted = false;
+        this.sharingScreen = false;
+        this.calling = true;
+        BackendProvider.backend().callAccept(invite.callerId, invite.video);
     }
 
     public void rejectCurrentInvite() {
@@ -133,12 +387,19 @@ public final class MediaEngine {
         }
     }
 
+    public void rejectInvite(CallInvite invite) {
+        if (invite != null) {
+            BackendProvider.backend().callReject(invite.callerId);
+        }
+    }
+
     // ─── Share màn hình / room ─────────────────────────────────────────────────
 
     public void startScreenShare(int channelId, int groupId) {
         this.contextType = "GROUP";
         this.channelId = channelId;
         this.groupId = groupId;
+        this.peerUserId = 0;
         this.sharingScreen = true;
         this.videoCall = false;
         BackendProvider.backend().startGroupStream(channelId, groupId);
@@ -150,27 +411,73 @@ public final class MediaEngine {
     }
 
     public void end() {
-        try {
-            BackendProvider.backend().stopStreamFull(channelId, groupId,
-                    sender == null ? 0 : sender.getSenderId(), contextType);
-        } catch (Exception e) {
-            System.err.println("[MediaEngine] stop stream: " + e.getMessage());
-        }
-        closeMedia();
+        int mySenderId = sender == null ? 0 : sender.getSenderId();
+        boolean wasJoined = joined;
+        boolean wasCalling = calling;
+        String ctx = contextType;
+        int chId = channelId;
+        int targetGroupOrPeer = "DM".equals(ctx) ? peerUserId : groupId;
+        boolean wasVideo = videoCall || sharingScreen;
+        long durationSec = callStartTimeMs > 0 ? Math.max(0, (System.currentTimeMillis() - callStartTimeMs) / 1000) : 0;
+
+        stopMediaResourcesOnly();
+        calling = false;
         joined = false;
-        if (stateHandler != null) {
-            stateHandler.run();
+        camEnabled = false;
+        sharingScreen = false;
+        callStartTimeMs = 0L;
+
+        if (BackendProvider.isReady()) {
+            try {
+                if (wasJoined) {
+                    BackendProvider.backend().stopStreamFull(chId, targetGroupOrPeer, mySenderId, ctx);
+                    if ("DM".equals(ctx) && peerUserId > 0) {
+                        BackendProvider.chat().sendText("DM", peerUserId,
+                                ChatCallCard.encode(wasVideo, "ENDED", durationSec), null);
+                    }
+                } else if (wasCalling && "DM".equals(ctx) && peerUserId > 0) {
+                    BackendProvider.backend().callReject(peerUserId);
+                    BackendProvider.chat().sendText("DM", peerUserId,
+                            ChatCallCard.encode(wasVideo, "CANCELLED", 0), null);
+                }
+            } catch (Exception e) {
+                System.err.println("[MediaEngine] stop stream: " + e.getMessage());
+            }
         }
+        hideCallUI();
+        notifyStateHandlers();
     }
 
     // ─── Sự kiện từ server ─────────────────────────────────────────────────────
 
+    private void onCallRejected(String receiverName) {
+        if (!calling || joined) {
+            return;
+        }
+        boolean wasVideo = videoCall;
+        int targetPeer = peerUserId;
+        calling = false;
+        stopMediaResourcesOnly();
+        hideCallUI();
+        if ("DM".equals(contextType) && targetPeer > 0 && BackendProvider.isReady()) {
+            BackendProvider.chat().sendText("DM", targetPeer,
+                    ChatCallCard.encode(wasVideo, "MISSED", 0), null);
+        }
+        ToastLayer.show(Toast.Kind.INFO, "Call Declined", receiverName + " declined your call");
+        notifyStateHandlers();
+    }
+
     private void onStreamStarted(StreamInfo info) {
-        closeMedia();
+        stopMediaResourcesOnly();
         this.channelId = info.channelId;
         this.groupId = info.groupId;
         this.contextType = info.isDirectMessage() ? "DM" : "GROUP";
+        if (info.isDirectMessage() && info.otherUserId > 0) {
+            this.peerUserId = info.otherUserId;
+        }
+        this.calling = false;
         this.joined = true;
+        this.callStartTimeMs = System.currentTimeMillis();
 
         int myId = AppState.getInstance().getCurrentUser() == null ? -1
                 : AppState.getInstance().getCurrentUser().getId();
@@ -179,7 +486,12 @@ public final class MediaEngine {
         try {
             InetAddress local = ConnectionManager.connection() == null ? null
                     : ConnectionManager.connection().getLocalAddress();
-            playback = new AudioPlaybackRenderer();
+            try {
+                playback = new AudioPlaybackRenderer();
+            } catch (Exception audioEx) {
+                System.err.println("[MediaEngine] Audio playback unavailable: " + audioEx.getMessage());
+                playback = null;
+            }
             sender = new UDPStreamSender(info.multicastIp, info.multicastPort,
                     (byte) info.senderId, local);
             receiver = new UDPStreamReceiver(info.multicastIp, info.multicastPort, this::onMedia, local);
@@ -188,55 +500,121 @@ public final class MediaEngine {
             if (iAmStreamer) {
                 startCapture();
             }
-            showCallStage(info);
+            openCallUI(info);
         } catch (Exception e) {
+            this.joined = false;
+            this.callStartTimeMs = 0L;
+            stopMediaResourcesOnly();
             ToastLayer.show(Toast.Kind.ERROR, "Media", "Cannot join stream: " + e.getMessage());
             return;
         }
 
         ToastLayer.show(Toast.Kind.SUCCESS, contextType.equals("DM") ? "Call" : "Live",
                 "Stream connected on " + info.multicastIp);
-        if (stateHandler != null) {
-            stateHandler.run();
-        }
+        notifyStateHandlers();
     }
 
     private void onStreamStopped(StreamInfo info) {
-        if (info != null && info.channelId != channelId) {
+        if (info != null && channelId != 0 && info.channelId != channelId) {
             return;
         }
-        closeMedia();
+        stopMediaResourcesOnly();
+        calling = false;
         joined = false;
-        if (stateHandler != null) {
-            stateHandler.run();
-        }
+        camEnabled = false;
+        sharingScreen = false;
+        callStartTimeMs = 0L;
+        hideCallUI();
+        ToastLayer.show(Toast.Kind.INFO, "Call Ended", "The other party ended the call");
+        notifyStateHandlers();
     }
 
     private void startCapture() {
+        startAudioCapture();
+        if (sharingScreen) {
+            startScreenCapture();
+        } else if (videoCall) {
+            startWebcamCapture();
+        }
+    }
+
+    private void startAudioCapture() {
+        if (sender == null || audio != null) {
+            return;
+        }
         try {
             audio = new AudioCaptureThread(sender);
+            audio.setMuted(micMuted);
             audio.start();
         } catch (Exception e) {
             System.err.println("[MediaEngine] mic: " + e.getMessage());
         }
-        if (sharingScreen) {
-            try {
-                screen = new ScreenCaptureThread(sender);
-                screen.start();
-            } catch (Exception e) {
-                ToastLayer.show(Toast.Kind.ERROR, "Screen", "Cannot capture screen: " + e.getMessage());
+    }
+
+    private void startWebcamCapture() {
+        if (sender == null || webcam != null) {
+            return;
+        }
+        webcam = new WebcamCaptureThread(sender);
+        webcam.setLocalFrameListener(this::dispatchLocalFrame);
+        webcam.setErrorListener(err -> Platform.runLater(() -> {
+            camEnabled = false;
+            webcam = null;
+            if (callStateChangedListener != null) {
+                callStateChangedListener.run();
             }
-        } else if (videoCall) {
-            try {
-                webcam = new WebcamCaptureThread(sender);
-                webcam.start();
-            } catch (Exception e) {
-                System.err.println("[MediaEngine] webcam: " + e.getMessage());
-            }
+            ToastLayer.show(Toast.Kind.INFO, "Camera", err);
+        }));
+        webcam.start();
+        camEnabled = true;
+    }
+
+    private void stopWebcamCapture() {
+        if (webcam != null) {
+            webcam.stopCapture();
+            webcam = null;
         }
     }
 
+    private void startScreenCapture() {
+        if (sender == null || screen != null) {
+            return;
+        }
+        try {
+            screen = new ScreenCaptureThread(sender);
+            screen.setLocalFrameListener(this::dispatchLocalFrame);
+            screen.start();
+            sharingScreen = true;
+        } catch (Exception e) {
+            sharingScreen = false;
+            ToastLayer.show(Toast.Kind.ERROR, "Screen", "Cannot capture screen: " + e.getMessage());
+        }
+    }
+
+    private void stopScreenCapture() {
+        if (screen != null) {
+            screen.stopCapture();
+            screen = null;
+        }
+    }
+
+    private void dispatchLocalFrame(BufferedImage buffered) {
+        if (buffered == null || localFrameListener == null) {
+            return;
+        }
+        Image image = SwingFXUtils.toFXImage(buffered, null);
+        Platform.runLater(() -> {
+            if (localFrameListener != null) {
+                localFrameListener.accept(image);
+            }
+        });
+    }
+
     private void onMedia(byte senderId, byte mediaType, byte[] data) {
+        // Lọc gói tự phản hồi (self-echo) từ multicast socket của chính mình
+        if (sender != null && sender.getSenderId() != 0 && senderId == sender.getSenderId()) {
+            return;
+        }
         if (mediaType == UDPHeader.MEDIA_AUDIO) {
             if (playback != null) {
                 playback.enqueue(data);
@@ -256,21 +634,21 @@ public final class MediaEngine {
                 if (remoteView != null) {
                     remoteView.setImage(image);
                 }
+                if (remoteFrameListener != null) {
+                    remoteFrameListener.accept(image);
+                }
+                if (roomFrameListener != null) {
+                    roomFrameListener.accept(senderId, image);
+                }
             });
         } catch (Exception e) {
             System.err.println("[MediaEngine] decode frame: " + e.getMessage());
         }
     }
 
-    private void closeMedia() {
-        if (webcam != null) {
-            webcam.stopCapture();
-            webcam = null;
-        }
-        if (screen != null) {
-            screen.stopCapture();
-            screen = null;
-        }
+    private void stopMediaResourcesOnly() {
+        stopWebcamCapture();
+        stopScreenCapture();
         if (audio != null) {
             audio.stopCapture();
             audio = null;
@@ -283,13 +661,55 @@ public final class MediaEngine {
             sender.close();
             sender = null;
         }
-        playback = null;
-        hideCallStage();
+        if (playback != null) {
+            playback.close();
+            playback = null;
+        }
     }
 
-    // ─── Cửa sổ gọi tối giản (không phụ thuộc FXML overlay) ────────────────────
+    private void notifyStateHandlers() {
+        if (callStateChangedListener != null) {
+            Platform.runLater(callStateChangedListener);
+        }
+        if (stateHandler != null) {
+            Platform.runLater(stateHandler);
+        }
+    }
 
-    private void showCallStage(StreamInfo info) {
+    private void openCallUI(StreamInfo info) {
+        if ("GROUP".equals(contextType)) {
+            return;
+        }
+        if (showCallWindowHandler != null) {
+            Platform.runLater(showCallWindowHandler);
+            return;
+        }
+        ViewRouter router = ViewRouter.getMainRouter();
+        if (router != null) {
+            Platform.runLater(() -> {
+                if (router.getCurrentRoute() != Route.CALL_WINDOW) {
+                    router.push(Route.CALL_WINDOW, null);
+                }
+            });
+            return;
+        }
+        showFallbackStage();
+    }
+
+    private void hideCallUI() {
+        if (hideCallWindowHandler != null) {
+            Platform.runLater(hideCallWindowHandler);
+        }
+        if (callStage != null) {
+            Stage stage = callStage;
+            callStage = null;
+            remoteView = null;
+            statusLabel = null;
+            Platform.runLater(stage::close);
+        }
+    }
+
+    private void showFallbackStage() {
         if (callStage != null) {
             return;
         }
@@ -311,7 +731,7 @@ public final class MediaEngine {
 
         Button micBtn = new Button();
         micBtn.setGraphic(Icon.of("mic", 18.0, Color.WHITE));
-        micBtn.setOnAction(e -> ToastLayer.show(Toast.Kind.INFO, "Mic", "Toggle mic is handled by capture thread"));
+        micBtn.setOnAction(e -> toggleMic());
 
         HBox controls = new HBox(12, statusLabel, micBtn, endBtn);
         controls.setAlignment(Pos.CENTER);
@@ -326,15 +746,5 @@ public final class MediaEngine {
         callStage.setScene(scene);
         callStage.setOnCloseRequest(e -> end());
         callStage.show();
-    }
-
-    private void hideCallStage() {
-        if (callStage != null) {
-            Stage stage = callStage;
-            callStage = null;
-            remoteView = null;
-            statusLabel = null;
-            Platform.runLater(stage::close);
-        }
     }
 }

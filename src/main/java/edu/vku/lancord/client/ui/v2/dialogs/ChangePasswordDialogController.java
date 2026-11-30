@@ -72,22 +72,22 @@ public class ChangePasswordDialogController implements Initializable, Disposable
     }
 
     private void requestCode(String currentPassword) {
+        errorLabel.setVisible(false);
+        errorLabel.setManaged(false);
         saveBtn.setDisable(true);
-        BackendProvider.profile().changePassword(currentPassword, null, null, ok -> {
+        BackendProvider.profile().requestPasswordChange(currentPassword, masked -> {
+            saveBtn.setDisable(false);
+            codeRequested = true;
+            saveBtn.setText("Confirm change");
+            otpInput.setVisible(true);
+            otpInput.setManaged(true);
+            otpInput.clear();
+            ToastLayer.show(Toast.Kind.INFO, "Verification code",
+                    "A 6-digit code was sent to " + masked);
         }, err -> {
             saveBtn.setDisable(false);
             showError(err);
         });
-
-        // Server trả EMAIL_BIND_SENT → BackendMessageRouter gọi callback đã đăng ký trong NetworkBackend.
-        // Vì changePassword không trả maskedEmail trực tiếp, ta bật bước 2 và hướng dẫn người dùng.
-        codeRequested = true;
-        saveBtn.setDisable(false);
-        saveBtn.setText("Confirm change");
-        otpInput.setVisible(true);
-        otpInput.setManaged(true);
-        ToastLayer.show(Toast.Kind.INFO, "Verification code",
-                "A 6-digit code was sent to your linked email");
     }
 
     private void verifyCode(String currentPassword, String code, String newPassword) {
@@ -98,7 +98,9 @@ public class ChangePasswordDialogController implements Initializable, Disposable
             popBack();
         }, err -> {
             saveBtn.setDisable(false);
+            otpInput.setError(true);
             showError(err);
+            ToastLayer.show(Toast.Kind.ERROR, "Change password", err);
         });
     }
 

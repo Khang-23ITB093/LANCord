@@ -484,4 +484,70 @@
     -fx-text-fill: white;
 }
 
+.room-ctrl-btn {
+    -fx-background-color: #374151;
+    -fx-background-radius: 20px;
+    -fx-min-width: 42px;
+    -fx-min-height: 42px;
+    -fx-max-width: 42px;
+    -fx-max-height: 42px;
+    -fx-cursor: hand;
+    -fx-alignment: CENTER;
+}
+.room-ctrl-btn:hover {
+    -fx-background-color: #4B5563;
+}
+.room-ctrl-btn-active {
+    -fx-background-color: #0068FF;
+}
+.room-ctrl-btn-active:hover {
+    -fx-background-color: #1D4ED8;
+}
+.room-ctrl-btn-off {
+    -fx-background-color: #374151;
+}
+
+/* --- Message Reactions --- */
+.quick-react-bar {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 16px;
+    -fx-border-color: -zc-divider;
+    -fx-border-radius: 16px;
+    -fx-border-width: 1px;
+    -fx-padding: 2px 5px;
+    -fx-effect: dropshadow(gaussian, rgba(15,23,42,0.10), 8, 0, 0, 2);
+}
+.quick-react-btn {
+    -fx-background-color: transparent;
+    -fx-background-radius: 12px;
+    -fx-padding: 2px 4px;
+    -fx-font-size: 14px;
+    -fx-cursor: hand;
+}
+.quick-react-btn:hover {
+    -fx-background-color: -zc-surface-2;
+    -fx-scale-x: 1.15;
+    -fx-scale-y: 1.15;
+}
+.reaction-pill {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 12px;
+    -fx-border-color: -zc-divider;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+    -fx-padding: 2px 7px;
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -zc-ink;
+    -fx-cursor: hand;
+}
+.reaction-pill:hover {
+    -fx-background-color: -zc-surface-1;
+}
+.reaction-pill-mine {
+    -fx-background-color: #EFF6FF;
+    -fx-border-color: #3B82F6;
+    -fx-text-fill: #1D4ED8;
+    -fx-font-weight: 700;
+}
+
 

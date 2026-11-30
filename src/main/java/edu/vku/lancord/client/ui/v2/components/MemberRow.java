@@ -34,7 +34,7 @@ public class MemberRow extends HBox {
 
     public void setMember(MemberItem member, boolean isSelf, boolean canManage, Runnable onKick, Runnable onRoleChange) {
         this.member = member;
-        avatarView.setUser(member.getDisplayName(), member.getAvatarPath());
+        avatarView.setUser(member.getUserId(), member.getDisplayName(), member.getAvatarPath());
         avatarView.setShowStatus(true);
         avatarView.setOnline(member.isOnline());
         nameLabel.setText(member.getDisplayName());
@@ -64,38 +64,15 @@ public class MemberRow extends HBox {
 
         if (showActions) {
             ContextMenu menu = new ContextMenu();
-            MenuItem adminItem = new MenuItem("ADMIN".equals(role) ? "Remove Admin" : "Make Admin");
-            adminItem.setOnAction(e -> {
-                member.setRole("ADMIN".equals(role) ? "MEMBER" : "ADMIN");
-                ToastLayer.show(Toast.Kind.SUCCESS, "Role Updated", member.getDisplayName() + " role changed");
-                if (onRoleChange != null) onRoleChange.run();
-            });
-
-            MenuItem transferItem = new MenuItem("Transfer Ownership");
-            transferItem.setOnAction(e -> {
-                boolean confirmed = ConfirmDialog.show(getScene().getWindow(), "Transfer Ownership",
-                        "Are you sure you want to transfer group ownership to " + member.getDisplayName() + "? You will become an Admin.",
-                        "Transfer", true).orElse(false);
-                if (confirmed) {
-                    member.setRole("OWNER");
-                    ToastLayer.show(Toast.Kind.SUCCESS, "Ownership Transferred", member.getDisplayName() + " is now owner");
-                    if (onRoleChange != null) onRoleChange.run();
-                }
-            });
-
             MenuItem kickItem = new MenuItem("Kick Member");
             kickItem.setStyle("-fx-text-fill: -zc-danger;");
             kickItem.setOnAction(e -> {
-                boolean confirmed = ConfirmDialog.show(getScene().getWindow(), "Kick Member",
-                        "Are you sure you want to kick " + member.getDisplayName() + " from the group?",
-                        "Kick", true).orElse(false);
-                if (confirmed) {
-                    ToastLayer.show(Toast.Kind.INFO, "Member Kicked", "Kicked " + member.getDisplayName());
-                    if (onKick != null) onKick.run();
+                if (onKick != null) {
+                    onKick.run();
                 }
             });
 
-            menu.getItems().addAll(adminItem, transferItem, kickItem);
+            menu.getItems().add(kickItem);
             moreBtn.setOnAction(e -> menu.show(moreBtn, javafx.geometry.Side.BOTTOM, 0, 0));
         }
     }

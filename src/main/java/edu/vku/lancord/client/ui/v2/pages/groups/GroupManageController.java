@@ -1,8 +1,10 @@
 package edu.vku.lancord.client.ui.v2.pages.groups;
 
+import edu.vku.lancord.client.ui.v2.api.EventSubscription;
 import edu.vku.lancord.client.ui.v2.app.BackendProvider;
 import edu.vku.lancord.client.ui.v2.components.AvatarView;
 import edu.vku.lancord.client.ui.v2.components.Badge;
+import edu.vku.lancord.client.ui.v2.components.ChannelRow;
 import edu.vku.lancord.client.ui.v2.components.Chip;
 import edu.vku.lancord.client.ui.v2.components.ConfirmDialog;
 import edu.vku.lancord.client.ui.v2.components.EmptyState;
@@ -17,6 +19,7 @@ import edu.vku.lancord.client.ui.v2.router.Route;
 import edu.vku.lancord.client.ui.v2.router.ViewRouter;
 import edu.vku.lancord.client.ui.v2.state.AppState;
 import edu.vku.lancord.common.model.ChannelItem;
+import edu.vku.lancord.common.model.FriendItem;
 import edu.vku.lancord.common.model.GroupDetail;
 import edu.vku.lancord.common.model.JoinRequestItem;
 import edu.vku.lancord.common.model.MemberItem;
@@ -25,7 +28,10 @@ import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Toggle;
@@ -38,18 +44,22 @@ import javafx.scene.layout.VBox;
 
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.ResourceBundle;
+import java.util.Set;
 
 /**
- * Quản trị group: overview, thành viên (kick), yêu cầu vào group (duyệt/từ chối),
- * room (tạo), cài đặt (lưu thật lên server).
+ * Quản trị group: overview, thành viên (mời/kick/rời nhóm), yêu cầu vào group (duyệt/từ chối),
+ * channels & rooms (tạo mới + tham gia), cài đặt (lưu tên/mô tả/policy/public lên server).
  */
 public class GroupManageController implements Initializable, Disposable {
 
     @FXML private IconButton backBtn;
     @FXML private Label headerTitle;
     @FXML private Label headerSubtitle;
+    @FXML private Button inviteBtn;
+    @FXML private Button leaveGroupBtn;
     @FXML private Button openChatBtn;
 
     @FXML private ToggleGroup tabsGroup;
@@ -87,11 +97,17 @@ public class GroupManageController implements Initializable, Disposable {
 
     @FXML private TextField settingsNameField;
     @FXML private TextArea settingsDescField;
+    @FXML private ToggleGroup settingsPolicyGroup;
+    @FXML private RadioButton settingsPolicyOpen;
+    @FXML private RadioButton settingsPolicyApproval;
+    @FXML private RadioButton settingsPolicyInvite;
+    @FXML private CheckBox settingsDiscoverCheck;
     @FXML private Button saveSettingsBtn;
     @FXML private Button deleteGroupBtn;
 
     private final List<MemberItem> members = new ArrayList<>();
     private final List<JoinRequestItem> requests = new ArrayList<>();
+    private EventSubscription channelListSub;
     private GroupDetail activeGroup;
     private String myRole = "MEMBER";
 
@@ -108,6 +124,8 @@ public class GroupManageController implements Initializable, Disposable {
         ownerAvatar.setSize(AvatarView.Size.SM);
 
         openChatBtn.setOnAction(e -> openFirstTextChannel());
+        inviteBtn.setOnAction(e -> handleInviteFriend());
+        leaveGroupBtn.setOnAction(e -> handleLeaveGroup());
         tabsGroup.selectedToggleProperty().addListener((obs, oldVal, newVal) -> switchTab(newVal));
         memberSearch.textProperty().addListener((obs, oldVal, newVal) -> renderMembers());
 
@@ -119,9 +137,16 @@ public class GroupManageController implements Initializable, Disposable {
 
         saveSettingsBtn.setOnAction(e -> saveSettings());
 
-        // Server chưa hỗ trợ xoá group — ẩn nút thay vì để bấm không có tác dụng.
         deleteGroupBtn.setVisible(false);
         deleteGroupBtn.setManaged(false);
+
+        channelListSub = BackendProvider.backend().onChannelListUpdated((groupId, channels) -> {
+            if (activeGroup != null && activeGroup.getId() == groupId) {
+                activeGroup.setChannels(channels);
+                updateCounts();
+                renderRooms();
+            }
+        });
 
         GroupDetail group = AppState.getInstance().getSelectedGroup();
         if (group == null) {
@@ -137,13 +162,24 @@ public class GroupManageController implements Initializable, Disposable {
         headerTitle.setText(group.getName());
         headerSubtitle.setText(group.getDescription() == null ? "" : group.getDescription());
         overviewAvatar.setUser(group.getName(), group.getAvatarPath());
-        overviewDesc.setText(group.getDescription() == null ? "No description yet." : group.getDescription());
+        overviewDesc.setText(group.getDescription() == null || group.getDescription().isBlank()
+                ? "No description yet." : group.getDescription());
         ownerName.setText(group.getOwnerName() == null ? "-" : group.getOwnerName());
         ownerAvatar.setUser(group.getOwnerName(), null);
         settingsNameField.setText(group.getName());
         settingsDescField.setText(group.getDescription());
-        updatePolicyChip(group.getJoinPolicy());
 
+        String policy = group.getJoinPolicy() == null ? "OPEN" : group.getJoinPolicy().toUpperCase();
+        if ("APPROVAL".equals(policy)) {
+            settingsPolicyApproval.setSelected(true);
+        } else if ("INVITE_ONLY".equals(policy)) {
+            settingsPolicyInvite.setSelected(true);
+        } else {
+            settingsPolicyOpen.setSelected(true);
+        }
+        settingsDiscoverCheck.setSelected(group.isPublic());
+
+        updatePolicyChip(policy);
         loadMembers();
         loadRequests();
         renderRooms();
@@ -165,9 +201,25 @@ public class GroupManageController implements Initializable, Disposable {
                     myRole = member.getRole();
                 }
             }
+            applyPermissions();
             updateCounts();
             renderMembers();
         });
+    }
+
+    private void applyPermissions() {
+        boolean manager = canManage();
+        boolean isOwner = "OWNER".equalsIgnoreCase(myRole);
+        leaveGroupBtn.setVisible(!isOwner);
+        leaveGroupBtn.setManaged(!isOwner);
+        createRoomBtn.setDisable(!manager);
+        saveSettingsBtn.setDisable(!manager);
+        settingsNameField.setDisable(!manager);
+        settingsDescField.setDisable(!manager);
+        settingsPolicyOpen.setDisable(!manager);
+        settingsPolicyApproval.setDisable(!manager);
+        settingsPolicyInvite.setDisable(!manager);
+        settingsDiscoverCheck.setDisable(!manager);
     }
 
     private void loadRequests() {
@@ -196,7 +248,13 @@ public class GroupManageController implements Initializable, Disposable {
         } else if (selected == tabRequests) {
             loadRequests();
         } else if (selected == tabRooms) {
-            renderRooms();
+            BackendProvider.directory().loadGroupDetail(activeGroup.getId(), detail -> {
+                if (detail != null) {
+                    activeGroup = detail;
+                    AppState.getInstance().setSelectedGroup(detail);
+                    renderRooms();
+                }
+            });
         }
     }
 
@@ -255,6 +313,68 @@ public class GroupManageController implements Initializable, Disposable {
         BackendProvider.groupAdmin().kickMember(activeGroup.getId(), member.getUserId(), ok -> {
             ToastLayer.show(Toast.Kind.SUCCESS, "Group", "Kicked " + member.getDisplayName());
             loadMembers();
+        });
+    }
+
+    private void handleInviteFriend() {
+        if (activeGroup == null) {
+            return;
+        }
+        BackendProvider.directory().listFriends(friends -> {
+            Set<Integer> existingIds = new HashSet<>();
+            for (MemberItem m : members) {
+                existingIds.add(m.getUserId());
+            }
+            List<String> labels = new ArrayList<>();
+            List<FriendItem> candidates = new ArrayList<>();
+            for (FriendItem f : friends) {
+                if (!existingIds.contains(f.getUserId())) {
+                    String display = f.getDisplayName() != null ? f.getDisplayName() : f.getUsername();
+                    labels.add(display + " (@" + f.getUsername() + ")");
+                    candidates.add(f);
+                }
+            }
+            if (candidates.isEmpty()) {
+                ToastLayer.show(Toast.Kind.INFO, "Invite", "All your friends are already in this group");
+                return;
+            }
+            ChoiceDialog<String> dialog = new ChoiceDialog<>(labels.get(0), labels);
+            dialog.setTitle("Invite Friend");
+            dialog.setHeaderText("Invite a friend to " + activeGroup.getName());
+            dialog.setContentText("Friend:");
+            if (backBtn.getScene() != null) {
+                dialog.initOwner(backBtn.getScene().getWindow());
+            }
+            dialog.showAndWait().ifPresent(chosen -> {
+                int idx = labels.indexOf(chosen);
+                if (idx >= 0) {
+                    FriendItem target = candidates.get(idx);
+                    BackendProvider.groupAdmin().inviteToGroup(activeGroup.getId(), target.getUserId(), ok -> {
+                        ToastLayer.show(Toast.Kind.SUCCESS, "Invited",
+                                "Added " + target.getDisplayName() + " to " + activeGroup.getName());
+                        loadMembers();
+                    });
+                }
+            });
+        });
+    }
+
+    private void handleLeaveGroup() {
+        if (activeGroup == null) {
+            return;
+        }
+        boolean confirmed = ConfirmDialog.show(backBtn.getScene().getWindow(), "Leave Group",
+                "Leave " + activeGroup.getName() + "?", "Leave", true).orElse(false);
+        if (!confirmed) {
+            return;
+        }
+        BackendProvider.directory().leaveGroup(activeGroup.getId(), ok -> {
+            AppState.getInstance().setSelectedGroup(null);
+            AppState.getInstance().setSelectedChannel(null);
+            ToastLayer.show(Toast.Kind.INFO, "Group", "You left " + activeGroup.getName());
+            if (ViewRouter.getMainRouter() != null) {
+                ViewRouter.getMainRouter().navigate(Route.GROUPS_DISCOVER, null);
+            }
         });
     }
 
@@ -319,17 +439,28 @@ public class GroupManageController implements Initializable, Disposable {
             return;
         }
         for (ChannelItem channel : activeGroup.getChannels()) {
-            if (!"ROOM".equalsIgnoreCase(channel.getKind())) {
-                continue;
+            if ("ROOM".equalsIgnoreCase(channel.getKind())) {
+                RoomRow row = new RoomRow();
+                row.setRoom(channel, () -> {
+                    AppState.getInstance().setSelectedChannel(channel);
+                    if (ViewRouter.getMainRouter() != null) {
+                        ViewRouter.getMainRouter().navigate(Route.CHAT_ROOM, null);
+                    }
+                });
+                roomsList.getChildren().add(row);
             }
-            RoomRow row = new RoomRow();
-            row.setRoom(channel, () -> {
-                AppState.getInstance().setSelectedChannel(channel);
-                if (ViewRouter.getMainRouter() != null) {
-                    ViewRouter.getMainRouter().navigate(Route.CHAT_ROOM, null);
-                }
-            });
-            roomsList.getChildren().add(row);
+        }
+        for (ChannelItem channel : activeGroup.getChannels()) {
+            if ("TEXT".equalsIgnoreCase(channel.getKind())) {
+                ChannelRow row = new ChannelRow();
+                row.setChannel(channel, () -> {
+                    AppState.getInstance().setSelectedChannel(channel);
+                    if (ViewRouter.getMainRouter() != null) {
+                        ViewRouter.getMainRouter().navigate(Route.CHAT_GROUP, null);
+                    }
+                });
+                roomsList.getChildren().add(row);
+            }
         }
     }
 
@@ -340,8 +471,16 @@ public class GroupManageController implements Initializable, Disposable {
             ToastLayer.show(Toast.Kind.ERROR, "Group", "Group name is required");
             return;
         }
+        String policy = "OPEN";
+        if (settingsPolicyApproval.isSelected()) {
+            policy = "APPROVAL";
+        } else if (settingsPolicyInvite.isSelected()) {
+            policy = "INVITE_ONLY";
+        }
+        boolean isPublic = settingsDiscoverCheck.isSelected();
+
         BackendProvider.groupAdmin().updateGroupSettings(activeGroup.getId(), name, description,
-                activeGroup.getJoinPolicy(), true, detail -> {
+                policy, isPublic, detail -> {
                     if (detail != null) {
                         AppState.getInstance().setSelectedGroup(detail);
                         loadGroupData(detail);
@@ -377,6 +516,9 @@ public class GroupManageController implements Initializable, Disposable {
 
     @Override
     public void onDispose() {
-        // Không giữ subscription.
+        if (channelListSub != null) {
+            channelListSub.close();
+            channelListSub = null;
+        }
     }
 }
