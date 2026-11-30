@@ -1,6 +1,7 @@
 package edu.vku.lancord.server.core;
 
 import edu.vku.lancord.common.model.ChannelItem;
+import edu.vku.lancord.common.model.FileMetadata;
 import edu.vku.lancord.common.model.RoomParticipant;
 import edu.vku.lancord.common.model.RoomState;
 import edu.vku.lancord.common.model.User;
@@ -8,10 +9,14 @@ import edu.vku.lancord.common.protocol.JsonUtil;
 import edu.vku.lancord.common.protocol.Message;
 import edu.vku.lancord.common.protocol.MessageType;
 import edu.vku.lancord.server.db.ChannelRepo;
+import edu.vku.lancord.server.db.FileRepo;
 import edu.vku.lancord.server.db.GroupRepo;
 import edu.vku.lancord.server.observe.EventKind;
 import edu.vku.lancord.server.observe.ServerEventBus;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -41,6 +46,7 @@ public class ServerManager {
     private static final Map<Integer, CachedValue<List<Integer>>> groupMembersCache = new ConcurrentHashMap<>();
     private static final Map<String, Long> typingThrottleMap = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> activeTypingKeys = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Path> avatarFileCache = new ConcurrentHashMap<>();
 
     private static final class CachedValue<T> {
         final T value;
@@ -122,6 +128,7 @@ public class ServerManager {
         groupMembersCache.clear();
         typingThrottleMap.clear();
         activeTypingKeys.clear();
+        avatarFileCache.clear();
         pendingDmCalls.clear();
         activeDmCalls.clear();
         synchronized (streamLock) {
@@ -571,5 +578,45 @@ public class ServerManager {
         String prefix = userId + ":";
         typingThrottleMap.keySet().removeIf(k -> k.startsWith(prefix));
         activeTypingKeys.keySet().removeIf(k -> k.startsWith(prefix));
+    }
+
+    /** Phân giải đường dẫn avatar trong thư mục lưu trữ server cho Admin Console. */
+    public static Path resolveAvatarFile(String avatarPath) {
+        if (avatarPath == null || avatarPath.isBlank() || avatarPath.contains("..")) {
+            return null;
+        }
+        String trimmed = avatarPath.trim();
+        Path cached = avatarFileCache.get(trimmed);
+        if (cached != null && Files.isRegularFile(cached)) {
+            return cached;
+        }
+        Path resolved = null;
+        try {
+            if (trimmed.startsWith("avatar-file:")) {
+                int fileId = Integer.parseInt(trimmed.substring("avatar-file:".length()).trim());
+                FileMetadata meta = FileRepo.getFileMetadata(fileId);
+                if (meta != null && meta.getStoredName() != null && !meta.getStoredName().contains("..")) {
+                    Path candidate = Paths.get(ClientHandler.STORAGE_DIR, meta.getStoredName()).normalize();
+                    if (Files.isRegularFile(candidate)) {
+                        resolved = candidate;
+                    }
+                }
+            } else {
+                Path storageRoot = Paths.get(ClientHandler.STORAGE_DIR).toAbsolutePath().normalize();
+                Path candidate = Paths.get(trimmed).toAbsolutePath().normalize();
+                if (candidate.startsWith(storageRoot) && Files.isRegularFile(candidate)) {
+                    resolved = candidate;
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[ServerManager] Không phân giải được avatar '" + trimmed + "': " + e.getMessage());
+        }
+        if (resolved != null) {
+            if (avatarFileCache.size() > 512) {
+                avatarFileCache.clear();
+            }
+            avatarFileCache.put(trimmed, resolved);
+        }
+        return resolved;
     }
 }

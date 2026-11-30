@@ -1,152 +1,586 @@
-/* Server console — cùng bảng màu với discord-theme.css của client (Discord dark). */
+/* Server console — Flat minimal light theme matching LANCord design tokens. */
 
 .server-root {
-    -fx-background-color: #313338;
+    -fx-background-color: #F3F4F6;
+    -fx-font-family: "Be Vietnam Pro", "Segoe UI", "Noto Sans", Arial, sans-serif;
+    -fx-font-size: 13px;
+    -fx-text-fill: #111827;
 }
 
+/* ─── Top Bar ──────────────────────────────────────────────────────────────── */
 .top-bar {
-    -fx-background-color: #1E1F22;
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent #E5E7EB transparent;
+    -fx-border-width: 1px;
 }
 
-.top-bar .label {
-    -fx-text-fill: #DBDEE1;
-    -fx-font-size: 12px;
+.app-badge {
+    -fx-background-color: #0068FF;
+    -fx-background-radius: 8px;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-min-width: 32px;
+    -fx-min-height: 32px;
+    -fx-max-width: 32px;
+    -fx-max-height: 32px;
+    -fx-alignment: center;
 }
 
 .title {
-    -fx-text-fill: #F2F3F5;
+    -fx-text-fill: #111827;
     -fx-font-size: 15px;
     -fx-font-weight: bold;
 }
 
-.filter-bar {
-    -fx-background-color: #2B2D31;
+.muted-label {
+    -fx-text-fill: #6B7280;
+    -fx-font-size: 12px;
 }
 
-.filter-bar .label {
-    -fx-text-fill: #B5BAC1;
+.secondary-label {
+    -fx-text-fill: #4B5563;
     -fx-font-size: 12px;
 }
 
 .section-title {
-    -fx-text-fill: #B5BAC1;
-    -fx-font-size: 12px;
-    -fx-font-weight: bold;
-    -fx-padding: 2 4 2 4;
-}
-
-.status-bar {
-    -fx-background-color: #1E1F22;
-}
-
-.status-bar .label {
-    -fx-text-fill: #B5BAC1;
-    -fx-font-size: 12px;
-}
-
-/* Nút Start/Stop */
-.btn-start {
-    -fx-background-color: #248046;
-    -fx-text-fill: white;
+    -fx-text-fill: #111827;
+    -fx-font-size: 13px;
     -fx-font-weight: bold;
 }
 
-.btn-stop {
-    -fx-background-color: #DA373C;
-    -fx-text-fill: white;
-    -fx-font-weight: bold;
-}
-
-.btn-start:disabled,
-.btn-stop:disabled {
-    -fx-opacity: 0.45;
-}
-
-/* Trạng thái MySQL / server */
 .ip-badge {
-    -fx-background-color: #2B2D31;
-    -fx-background-radius: 4px;
-    -fx-padding: 3 8 3 8;
+    -fx-background-color: #F3F4F6;
+    -fx-border-color: #E5E7EB;
+    -fx-border-width: 1px;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-padding: 4 10 4 10;
     -fx-font-family: "Consolas", "Courier New", monospace;
-    -fx-text-fill: #DBDEE1;
+    -fx-font-size: 12px;
+    -fx-text-fill: #111827;
     -fx-text-overrun: ellipsis;
     -fx-wrap-text: false;
 }
 
-.badge-ok {
-    -fx-text-fill: #3BA55D;
+.port-field {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #D1D5DB;
+    -fx-border-width: 1px;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-text-fill: #111827;
+    -fx-font-family: "Consolas", "Courier New", monospace;
+    -fx-font-size: 12px;
+    -fx-padding: 4 8 4 8;
 }
 
-.badge-bad {
-    -fx-text-fill: #FAA81A;
+.port-field:focused {
+    -fx-border-color: #0068FF;
 }
 
-/* Nhập port sai */
 .input-error {
-    -fx-border-color: #DA373C;
-    -fx-border-width: 2px;
+    -fx-border-color: #DC2626;
+    -fx-border-width: 1.5px;
 }
 
-/* Bảng hoạt động */
-.table-view {
-    -fx-background-color: #2B2D31;
-    -fx-table-cell-border-color: transparent;
-}
-
-.table-view .column-header-background {
-    -fx-background-color: #232428;
-}
-
-.table-view .column-header .label {
-    -fx-text-fill: #B5BAC1;
+/* ─── Status Pills ─────────────────────────────────────────────────────────── */
+.status-pill {
+    -fx-background-radius: 999px;
+    -fx-padding: 3 10 3 10;
     -fx-font-size: 12px;
     -fx-font-weight: bold;
 }
 
-.table-cell {
-    -fx-text-fill: #DBDEE1;
+.pill-ok {
+    -fx-background-color: #DCFCE7;
+    -fx-text-fill: #166534;
+}
+
+.pill-running {
+    -fx-background-color: #EFF6FF;
+    -fx-text-fill: #0068FF;
+}
+
+.pill-bad {
+    -fx-background-color: #FEF3C7;
+    -fx-text-fill: #92400E;
+}
+
+.pill-stopped {
+    -fx-background-color: #F3F4F6;
+    -fx-text-fill: #4B5563;
+}
+
+/* ─── Flat Buttons ─────────────────────────────────────────────────────────── */
+.btn-start {
+    -fx-background-color: #16A34A;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-background-radius: 6px;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.btn-start:hover {
+    -fx-background-color: #15803D;
+}
+
+.btn-stop {
+    -fx-background-color: #DC2626;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-background-radius: 6px;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.btn-stop:hover {
+    -fx-background-color: #B91C1C;
+}
+
+.btn-primary {
+    -fx-background-color: #0068FF;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-background-radius: 6px;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.btn-primary:hover {
+    -fx-background-color: #0052CC;
+}
+
+.btn-secondary {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #D1D5DB;
+    -fx-border-width: 1px;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-text-fill: #111827;
+    -fx-font-size: 12px;
+    -fx-padding: 5 12 5 12;
+    -fx-cursor: hand;
+}
+
+.btn-secondary:hover {
+    -fx-background-color: #F9FAFB;
+}
+
+.btn-danger-outline {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #FCA5A5;
+    -fx-border-width: 1px;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-text-fill: #DC2626;
+    -fx-font-size: 12px;
+    -fx-padding: 5 12 5 12;
+    -fx-cursor: hand;
+}
+
+.btn-danger-outline:hover {
+    -fx-background-color: #FEF2F2;
+}
+
+.btn-start:disabled,
+.btn-stop:disabled,
+.btn-primary:disabled,
+.btn-secondary:disabled,
+.btn-danger-outline:disabled {
+    -fx-opacity: 0.45;
+}
+
+/* ─── Tabs ─────────────────────────────────────────────────────────────────── */
+.console-tabs > .tab-header-area {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent #E5E7EB transparent;
+    -fx-border-width: 1px;
+    -fx-padding: 2 14 0 14;
+}
+
+.console-tabs > .tab-header-area > .tab-header-background {
+    -fx-background-color: #FFFFFF;
+}
+
+.console-tabs .tab {
+    -fx-background-color: transparent;
+    -fx-padding: 8 14 8 14;
+    -fx-border-color: transparent;
+    -fx-border-width: 0 0 2 0;
+}
+
+.console-tabs .tab:selected {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent #0068FF transparent;
+    -fx-border-width: 0 0 2 0;
+}
+
+.console-tabs .tab .tab-label {
+    -fx-text-fill: #4B5563;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.console-tabs .tab:selected .tab-label {
+    -fx-text-fill: #0068FF;
+}
+
+/* ─── Filter Toolbar & File Mode Banner ────────────────────────────────────── */
+.filter-bar {
+    -fx-background-color: #F9FAFB;
+    -fx-border-color: transparent transparent #E5E7EB transparent;
+    -fx-border-width: 1px;
+}
+
+.filter-bar .label {
+    -fx-text-fill: #4B5563;
+    -fx-font-size: 12px;
+}
+
+.file-mode-banner {
+    -fx-background-color: #EFF6FF;
+    -fx-border-color: transparent transparent #BFDBFE transparent;
+    -fx-border-width: 1px;
+}
+
+.file-mode-label {
+    -fx-text-fill: #1D4ED8;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+/* ─── Panel Cards & SplitPanes ─────────────────────────────────────────────── */
+.console-split {
+    -fx-background-color: #F3F4F6;
+    -fx-padding: 10;
+}
+
+.console-split > .split-pane-divider {
+    -fx-background-color: #F3F4F6;
+    -fx-padding: 0 4 0 4;
+}
+
+.vertical-split {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.vertical-split > .split-pane-divider {
+    -fx-background-color: #F3F4F6;
+    -fx-padding: 4 0 4 0;
+}
+
+.panel-card {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E5E7EB;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+
+.panel-header {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent #F3F4F6 transparent;
+    -fx-border-width: 1px;
+    -fx-padding: 9 14 9 14;
+    -fx-background-radius: 8px 8px 0 0;
+}
+
+/* ─── Activity Table ───────────────────────────────────────────────────────── */
+.activity-table {
+    -fx-background-color: #FFFFFF;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-table-cell-border-color: transparent;
+    -fx-background-radius: 0 0 8px 8px;
+}
+
+.activity-table .column-header-background {
+    -fx-background-color: #F9FAFB;
+    -fx-border-color: transparent transparent #E5E7EB transparent;
+    -fx-border-width: 1px;
+}
+
+.activity-table .column-header {
+    -fx-background-color: transparent;
+}
+
+.activity-table .column-header .label {
+    -fx-text-fill: #4B5563;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.activity-table .table-cell {
+    -fx-text-fill: #111827;
+    -fx-font-size: 12px;
+    -fx-alignment: CENTER_LEFT;
+}
+
+.activity-table .table-row-cell {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent #F3F4F6 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-cell-size: 32px;
+}
+
+.activity-table .table-row-cell:hover {
+    -fx-background-color: #F9FAFB;
+}
+
+/* Soft flat pastel row tints keeping #111827 legible */
+.activity-table .table-row-cell.row-system {
+    -fx-background-color: #F8FAFC;
+}
+
+.activity-table .table-row-cell.row-connect {
+    -fx-background-color: #FFFFFF;
+}
+
+.activity-table .table-row-cell.row-login {
+    -fx-background-color: #F0FDF4;
+}
+
+.activity-table .table-row-cell.row-logout {
+    -fx-background-color: #F9FAFB;
+}
+
+.activity-table .table-row-cell.row-chat {
+    -fx-background-color: #FFFFFF;
+}
+
+.activity-table .table-row-cell.row-file {
+    -fx-background-color: #FFFBEB;
+}
+
+.activity-table .table-row-cell.row-call {
+    -fx-background-color: #F5F3FF;
+}
+
+.activity-table .table-row-cell.row-error {
+    -fx-background-color: #FEF2F2;
+}
+
+.activity-table .table-row-cell:selected,
+.activity-table .table-row-cell.row-system:selected,
+.activity-table .table-row-cell.row-connect:selected,
+.activity-table .table-row-cell.row-login:selected,
+.activity-table .table-row-cell.row-logout:selected,
+.activity-table .table-row-cell.row-chat:selected,
+.activity-table .table-row-cell.row-file:selected,
+.activity-table .table-row-cell.row-call:selected,
+.activity-table .table-row-cell.row-error:selected {
+    -fx-background-color: #EFF6FF;
+}
+
+.activity-table .table-row-cell:selected .table-cell {
+    -fx-text-fill: #111827;
+}
+
+/* Flat event-kind pill badges */
+.kind-pill {
+    -fx-background-radius: 4px;
+    -fx-padding: 2 7 2 7;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.kind-system {
+    -fx-background-color: #E2E8F0;
+    -fx-text-fill: #334155;
+}
+
+.kind-connect {
+    -fx-background-color: #E0F2FE;
+    -fx-text-fill: #0369A1;
+}
+
+.kind-login {
+    -fx-background-color: #DCFCE7;
+    -fx-text-fill: #166534;
+}
+
+.kind-logout {
+    -fx-background-color: #F3F4F6;
+    -fx-text-fill: #4B5563;
+}
+
+.kind-chat {
+    -fx-background-color: #EFF6FF;
+    -fx-text-fill: #0068FF;
+}
+
+.kind-file {
+    -fx-background-color: #FEF3C7;
+    -fx-text-fill: #92400E;
+}
+
+.kind-call {
+    -fx-background-color: #EDE9FE;
+    -fx-text-fill: #5B21B6;
+}
+
+.kind-error {
+    -fx-background-color: #FEE2E2;
+    -fx-text-fill: #B91C1C;
+}
+
+/* ─── Log Detail TextArea ──────────────────────────────────────────────────── */
+.log-detail-area {
+    -fx-background-color: #F9FAFB;
+    -fx-border-color: #D1D5DB;
+    -fx-border-width: 1px;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-font-family: "Consolas", "Courier New", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: #111827;
+}
+
+.log-detail-area .content {
+    -fx-background-color: #F9FAFB;
+}
+
+/* ─── Online Users ListView & Detail Card ──────────────────────────────────── */
+.online-list {
+    -fx-background-color: #FFFFFF;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-background-radius: 0 0 8px 8px;
+}
+
+.online-list .list-cell {
+    -fx-background-color: #FFFFFF;
+    -fx-padding: 6 10 6 10;
+    -fx-border-color: transparent transparent #F3F4F6 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.online-list .list-cell:empty {
+    -fx-background-color: #FFFFFF;
+    -fx-border-width: 0;
+}
+
+.online-list .list-cell:hover {
+    -fx-background-color: #F9FAFB;
+}
+
+.online-list .list-cell:selected {
+    -fx-background-color: #EFF6FF;
+}
+
+.online-name {
+    -fx-text-fill: #111827;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.online-sub {
+    -fx-text-fill: #6B7280;
+    -fx-font-size: 11px;
+}
+
+.endpoint-chip {
+    -fx-background-color: #F3F4F6;
+    -fx-background-radius: 4px;
+    -fx-padding: 2 6 2 6;
+    -fx-font-family: "Consolas", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-text-fill: #374151;
+}
+
+.duration-chip {
+    -fx-text-fill: #6B7280;
+    -fx-font-size: 11px;
+}
+
+.detail-display-name {
+    -fx-text-fill: #111827;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.detail-meta-label {
+    -fx-text-fill: #6B7280;
+    -fx-font-size: 12px;
+}
+
+.detail-key {
+    -fx-text-fill: #6B7280;
+    -fx-font-size: 12px;
+    -fx-min-width: 82px;
+}
+
+.detail-val {
+    -fx-text-fill: #111827;
     -fx-font-family: "Consolas", "Courier New", monospace;
     -fx-font-size: 12px;
 }
 
-.table-row-cell {
-    -fx-background-color: #2B2D31;
+/* ─── SMTP Config Tab ──────────────────────────────────────────────────────── */
+.smtp-scroll {
+    -fx-background-color: #F3F4F6;
+    -fx-background: #F3F4F6;
     -fx-border-color: transparent;
 }
 
-.table-row-cell:selected {
-    -fx-background-color: #404249;
+.smtp-scroll > .viewport {
+    -fx-background-color: #F3F4F6;
 }
 
-/* Màu dòng theo nhóm sự kiện — selector có .table-row-cell để thắng style mặc định */
-.table-row-cell.row-system {
-    -fx-background-color: #1F2A33;
+.smtp-card {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E5E7EB;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
 }
 
-.table-row-cell.row-connect {
-    -fx-background-color: #23303A;
+.field-label {
+    -fx-text-fill: #374151;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
 }
 
-.table-row-cell.row-login {
-    -fx-background-color: #1E2F22;
+.smtp-divider {
+    -fx-border-color: #E5E7EB transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
 }
 
-.table-row-cell.row-logout {
-    -fx-background-color: #2A2A2E;
+.feedback-ok {
+    -fx-text-fill: #16A34A;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
 }
 
-.table-row-cell.row-chat {
-    -fx-background-color: #262B36;
+.feedback-error {
+    -fx-text-fill: #DC2626;
+    -fx-font-size: 12px;
 }
 
-.table-row-cell.row-file {
-    -fx-background-color: #2E2A22;
+.feedback-info {
+    -fx-text-fill: #0068FF;
+    -fx-font-size: 12px;
 }
 
-.table-row-cell.row-call {
-    -fx-background-color: #24243A;
+.feedback-muted {
+    -fx-text-fill: #4B5563;
+    -fx-font-size: 12px;
 }
 
-.table-row-cell.row-error {
-    -fx-background-color: #3A2326;
+/* ─── Bottom Status Bar ────────────────────────────────────────────────────── */
+.status-bar {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E5E7EB transparent transparent transparent;
+    -fx-border-width: 1px;
+}
+
+.status-bar .label {
+    -fx-text-fill: #4B5563;
+    -fx-font-size: 12px;
 }

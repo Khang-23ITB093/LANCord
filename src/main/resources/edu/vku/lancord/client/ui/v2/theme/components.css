@@ -310,7 +310,7 @@
     -fx-border-width: 1px;
 }
 .group-card:hover {
-    -fx-border-color: -zc-brand;
+    -fx-border-color: -zc-blue;
 }
 .group-card-title {
     -fx-font-weight: 700;
@@ -339,7 +339,7 @@
     -fx-background-color: -zc-blue-soft;
 }
 .channel-active .channel-name {
-    -fx-text-fill: -zc-brand;
+    -fx-text-fill: -zc-blue;
     -fx-font-weight: 600;
 }
 .channel-name {
@@ -388,57 +388,6 @@
 }
 .sidebar-menu-item:hover {
     -fx-background-color: -zc-surface-2;
-}
-
-/* --- GroupCard --- */
-.group-card {
-    -fx-background-color: -zc-canvas;
-    -fx-background-radius: 12px;
-    -fx-border-color: -zc-divider;
-    -fx-border-radius: 12px;
-    -fx-border-width: 1px;
-}
-.group-card:hover {
-    -fx-border-color: -zc-brand;
-}
-.group-card-title {
-    -fx-font-weight: 700;
-    -fx-font-size: 15px;
-    -fx-text-fill: -zc-ink;
-}
-.group-card-desc {
-    -fx-font-size: 13px;
-    -fx-text-fill: -zc-ink-3;
-}
-.group-card-stats {
-    -fx-font-size: 12px;
-    -fx-text-fill: -zc-ink-4;
-}
-
-/* --- ChannelRow & RoomRow --- */
-.channel-row, .room-row {
-    -fx-background-radius: 6px;
-    -fx-cursor: hand;
-    -fx-padding: 0 12px;
-}
-.channel-row:hover, .room-row:hover {
-    -fx-background-color: -zc-surface-2;
-}
-.channel-active {
-    -fx-background-color: -zc-blue-soft;
-}
-.channel-active .channel-name {
-    -fx-text-fill: -zc-brand;
-    -fx-font-weight: 600;
-}
-.channel-name {
-    -fx-font-size: 13px;
-    -fx-text-fill: -zc-ink-2;
-    -fx-font-weight: 500;
-}
-.channel-accent-bar {
-    -fx-background-color: #0068FF;
-    -fx-background-radius: 2px;
 }
 
 /* --- MemberRow --- */

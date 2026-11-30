@@ -48,11 +48,13 @@ public class ClientHandler implements Runnable {
 
     private final long connectedAt = System.currentTimeMillis();
     private final String remoteAddress;
+    private final int remotePort;
 
     public ClientHandler(Socket socket) {
         this.socket = socket;
         this.remoteAddress = (socket == null || socket.getInetAddress() == null)
                 ? "?" : socket.getInetAddress().getHostAddress();
+        this.remotePort = (socket == null) ? -1 : socket.getPort();
         try {
             // UTF-8 tường minh ở cả 2 chiều.
             in = new BufferedReader(new InputStreamReader(socket.getInputStream(), JsonUtil.CHARSET));
@@ -71,6 +73,16 @@ public class ClientHandler implements Runnable {
     /** IP của client — hiện ở bảng "Đang online" của server console. */
     public String getRemoteAddress() {
         return remoteAddress;
+    }
+
+    /** Cổng TCP phía client của socket kết nối hiện tại. */
+    public int getRemotePort() {
+        return remotePort;
+    }
+
+    /** Chuỗi IP:port dùng để hiển thị chi tiết endpoint trên console. */
+    public String getRemoteEndpoint() {
+        return remotePort > 0 ? remoteAddress + ":" + remotePort : remoteAddress;
     }
 
     /** Thời điểm mở socket (ms) — console dùng để tính thời lượng kết nối. */

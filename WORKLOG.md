@@ -840,3 +840,21 @@ files: GroupRepo.java, FriendRepo.java, VerificationRepo.java, ConversationReadR
 next: 1) Người dùng khởi động lại Server + 2 Client + MySQL để nghiệm thu trực tiếp các luồng LAN đa client và gọi/upload thực tế.
 verify: `.\mvnw.cmd clean package` = BUILD SUCCESS (12.025 s, 176 source files); `ServerLogicSelfCheck` = 18/18 PASS (0 failures); `SecurityAndLogicSelfCheck` = 16/16 PASS (0 failures); `ComposerVisualCheck` = 4/4 PASS-CHECK (0 failures); `codegraph sync` = Synced 13 changed files (866 nodes, 2.8s).
 ngoài-repo: none
+
+
+## antigravity · 2026-11-30T22:55+07:00 · task: admin-ui-flat-minimal-and-css-fix
+status: in-progress
+doing: Điều phối Agent 1 (fix CSS -zc-brand ở components.css + thêm ip:port/avatar resolver/log formatter ở server) và Agent 2 (thiết kế lại Admin Console phẳng tối giản không gradient, user online có avatar/displayName/@username/ip:port, đọc/bôi chọn/xuất/mở file log)
+files: components.css, ClientHandler.java, ServerManager.java, ServerEvent.java, ServerConsoleApp.java, server-console.fxml, server-console.css, OnlineUsersView.java, ActivityLogView.java, ServerConsoleController.java, ServerConsoleVisualCheck.java
+next: 1) Agent 1 sửa components.css + server.core/observe 2) Agent 2 thiết kế lại server.ui 3) Coordinator supervise + build + visual/self-check 4) Cập nhật WORKLOG/PROGRESS & walkthrough
+verify: chưa chạy
+ngoài-repo: none
+
+
+## antigravity · 2026-11-30T23:06+07:00 · task: admin-ui-flat-minimal-and-css-fix
+status: done
+doing: Điều phối Agent 1 + Agent 2 hoàn thành giao diện Admin phẳng tối giản (không gradient), hiển thị avatar + tên hiển thị + @username + ip:port của user online, khung đọc chi tiết bôi chọn được, export/import log (.txt/.csv), và vá CSS warning -zc-brand bên client.
+files: components.css, SecurityAndLogicSelfCheck.java, ClientHandler.java, ServerManager.java, ServerEvent.java, ServerConsoleApp.java, server-console.fxml, server-console.css, OnlineUsersView.java, ActivityLogView.java, ServerConsoleController.java, ServerConsoleVisualCheck.java
+next: 1) Người dùng mở server GUI (`java -jar target\LANCord.jar server`) và client v2 để nghiệm thu thực tế trên LAN, sau đó yêu cầu commit/push nếu muốn.
+verify: `.\mvnw.cmd clean package` = BUILD SUCCESS (12.402 s, 177 source files); `ServerLogicSelfCheck` = 18/18 PASS; `ServerConsoleVisualCheck` = 9/9 PASS (0 CSS warnings, snapshot UI thật + TXT/CSV roundtrip + ip:port); `SecurityAndLogicSelfCheck` = 17/17 PASS (bao gồm `.group-card:hover` 0 ClassCastException); `ComposerVisualCheck` = 4/4 PASS-CHECK; `codegraph sync` = Done (9 files, 630 nodes).
+ngoài-repo: none

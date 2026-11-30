@@ -2,28 +2,42 @@ package edu.vku.lancord.server.ui;
 
 import edu.vku.lancord.server.core.ClientHandler;
 import edu.vku.lancord.server.core.ServerRuntime;
+import edu.vku.lancord.server.mail.MailService;
 import edu.vku.lancord.server.observe.EventKind;
 import edu.vku.lancord.server.observe.ServerEvent;
 import edu.vku.lancord.server.observe.ServerEventBus;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
+import javafx.stage.FileChooser;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
@@ -31,7 +45,7 @@ import java.util.Locale;
 import java.util.prefs.Preferences;
 
 /**
- * Controller của cửa sổ server console: Start/Stop, chọn port, và nhịp đọc sự kiện từ bus.
+ * Controller của cửa sổ server console: Start/Stop, chọn port, log, danh sách online và SMTP.
  * <p>
  * Mọi thứ ở đây chạy trên FX thread. Sự kiện được đọc theo lô 200 ms để một buổi demo
  * nhiều client không làm nghẽn giao diện.
@@ -40,6 +54,9 @@ public class ServerConsoleController {
 
     /** Số sự kiện tối đa lấy mỗi nhịp 200 ms. */
     private static final int DRAIN_LIMIT = 200;
+
+    private static final DateTimeFormatter EXPORT_TIME_FORMAT =
+            DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
     private static final Preferences PREFS = Preferences.userNodeForPackage(ServerConsoleController.class);
     private static final String PREF_PORT = "lastPort";
@@ -55,20 +72,31 @@ public class ServerConsoleController {
     @FXML private TextField searchField;
     @FXML private CheckBox hideContentCheck;
     @FXML private CheckBox pauseCheck;
+    @FXML private Button copyLogButton;
+    @FXML private Button exportLogButton;
+    @FXML private Button openLogButton;
     @FXML private Button clearButton;
+
+    @FXML private HBox fileModeBanner;
+    @FXML private Label fileModeLabel;
+    @FXML private Button backToLiveButton;
 
     @FXML private TableView<ServerEvent> activityTable;
     @FXML private TableColumn<ServerEvent, String> timeColumn;
     @FXML private TableColumn<ServerEvent, String> kindColumn;
     @FXML private TableColumn<ServerEvent, String> actorColumn;
     @FXML private TableColumn<ServerEvent, String> detailColumn;
+    @FXML private Button copyDetailButton;
+    @FXML private TextArea logDetailArea;
 
     @FXML private Label onlineTitle;
-    @FXML private TableView<ClientHandler> onlineTable;
-    @FXML private TableColumn<ClientHandler, String> onlineIdColumn;
-    @FXML private TableColumn<ClientHandler, String> onlineUserColumn;
-    @FXML private TableColumn<ClientHandler, String> onlineIpColumn;
-    @FXML private TableColumn<ClientHandler, String> onlineSinceColumn;
+    @FXML private ListView<ClientHandler> onlineListView;
+    @FXML private StackPane detailAvatarHost;
+    @FXML private Label detailDisplayNameLabel;
+    @FXML private Label detailUsernameLabel;
+    @FXML private Label detailEndpointLabel;
+    @FXML private Label detailSinceLabel;
+    @FXML private Button filterUserLogsButton;
 
     @FXML private Label countersLabel;
     @FXML private Label uptimeLabel;
@@ -84,6 +112,7 @@ public class ServerConsoleController {
     @FXML private Button testConnBtn;
     @FXML private Label smtpConnResultLabel;
     @FXML private TextField smtpTestEmailField;
+    @FXML private Button testSmtpBtn;
     @FXML private Label smtpTestResultLabel;
 
     private final ServerRuntime runtime = new ServerRuntime();
@@ -97,9 +126,16 @@ public class ServerConsoleController {
     @FXML
     public void initialize() {
         activityView = new ActivityLogView(activityTable, timeColumn, kindColumn, actorColumn, detailColumn);
-        activityView.bindFilters(groupFilter, searchField, hideContentCheck, pauseCheck, clearButton);
-        onlineView = new OnlineUsersView(onlineTable, onlineTitle,
-                onlineIdColumn, onlineUserColumn, onlineIpColumn, onlineSinceColumn);
+        activityView.bindControls(
+                groupFilter, searchField, hideContentCheck, pauseCheck, clearButton,
+                logDetailArea, this::onExportLog);
+
+        onlineView = new OnlineUsersView(
+                onlineListView, onlineTitle,
+                detailAvatarHost, detailDisplayNameLabel, detailUsernameLabel,
+                detailEndpointLabel, detailSinceLabel, filterUserLogsButton,
+                this::onFilterByUser);
+
         statusBar = new StatusBarView(countersLabel, uptimeLabel, droppedLabel);
 
         int port = ServerConsoleApp.isPortExplicit()
@@ -108,23 +144,25 @@ public class ServerConsoleController {
         portField.setText(String.valueOf(port));
         ipLabel.setText(describeLocalIps());
 
+        dbLabel.getStyleClass().removeAll("pill-ok", "pill-bad");
         if (ServerConsoleApp.isDatabaseReady()) {
             dbLabel.setText("● MySQL OK");
-            dbLabel.getStyleClass().add("badge-ok");
+            dbLabel.getStyleClass().add("pill-ok");
         } else {
             dbLabel.setText("● MySQL chưa kết nối");
-            dbLabel.getStyleClass().add("badge-bad");
+            dbLabel.getStyleClass().add("pill-bad");
         }
 
         setRunningState(false);
         onlineView.refresh();
-        edu.vku.lancord.server.mail.MailService.configureFromEnvOrPrefs();
-        if (edu.vku.lancord.server.mail.MailService.isConfigured()) {
-            smtpHostField.setText(edu.vku.lancord.server.mail.MailService.getSmtpHost());
-            smtpPortField.setText(String.valueOf(edu.vku.lancord.server.mail.MailService.getSmtpPort()));
-            smtpUserField.setText(edu.vku.lancord.server.mail.MailService.getSmtpUser());
+
+        MailService.configureFromEnvOrPrefs();
+        if (MailService.isConfigured()) {
+            smtpHostField.setText(MailService.getSmtpHost());
+            smtpPortField.setText(String.valueOf(MailService.getSmtpPort()));
+            smtpUserField.setText(MailService.getSmtpUser());
             smtpPassField.setText(PREFS.get("smtpPass", ""));
-            smtpFromField.setText(edu.vku.lancord.server.mail.MailService.getFromAddress());
+            smtpFromField.setText(MailService.getFromAddress());
         } else {
             smtpHostField.setText(PREFS.get("smtpHost", "smtp.gmail.com"));
             smtpPortField.setText(PREFS.get("smtpPort", "465"));
@@ -137,18 +175,111 @@ public class ServerConsoleController {
     }
 
     @FXML
-    public void onSaveSmtp() {
-        String host = smtpHostField.getText() != null ? smtpHostField.getText().trim() : "";
-        int parsedPort = 465;
+    public void onCopySelectedLogs() {
+        if (activityView == null) {
+            return;
+        }
+        if (!activityView.copySelectedToClipboard()) {
+            showInfoAlert("Sao chép log", "Vui lòng chọn ít nhất một dòng trong bảng Hoạt động.");
+        }
+    }
+
+    @FXML
+    public void onCopyDetailText() {
+        if (logDetailArea == null) {
+            return;
+        }
+        String selectedText = logDetailArea.getSelectedText();
+        String toCopy = (selectedText != null && !selectedText.isEmpty())
+                ? selectedText
+                : logDetailArea.getText();
+        if (toCopy == null || toCopy.isBlank()) {
+            return;
+        }
+        ClipboardContent content = new ClipboardContent();
+        content.putString(toCopy);
+        Clipboard.getSystemClipboard().setContent(content);
+    }
+
+    @FXML
+    public void onExportLog() {
+        if (activityView == null) {
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Xuất log hoạt động");
+        chooser.setInitialFileName("lancord-log-" + EXPORT_TIME_FORMAT.format(LocalDateTime.now()) + ".txt");
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Text log (*.txt)", "*.txt"),
+                new FileChooser.ExtensionFilter("CSV (*.csv)", "*.csv"));
+
+        File target = chooser.showSaveDialog(ownerWindow());
+        if (target == null) {
+            return;
+        }
         try {
-            if (smtpPortField.getText() != null && !smtpPortField.getText().isBlank()) {
-                parsedPort = Integer.parseInt(smtpPortField.getText().trim());
+            activityView.exportLog(target.toPath());
+            showInfoAlert("Xuất log thành công", "Đã lưu log ra file:\n" + target.getAbsolutePath());
+        } catch (IOException e) {
+            System.err.println("[Console] Không thể xuất log: " + e.getMessage());
+            showErrorAlert("Xuất log thất bại", "Không ghi được file log: " + e.getMessage());
+        }
+    }
+
+    @FXML
+    public void onOpenLogFile() {
+        if (activityView == null) {
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Mở file log đã lưu");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("Log files (*.txt, *.log, *.csv)", "*.txt", "*.log", "*.csv"));
+
+        File source = chooser.showOpenDialog(ownerWindow());
+        if (source == null) {
+            return;
+        }
+        try {
+            int loaded = activityView.loadFromFile(source.toPath());
+            fileModeLabel.setText("Đang xem file log: " + source.getName() + " (" + loaded + " dòng)");
+            fileModeBanner.setVisible(true);
+            fileModeBanner.setManaged(true);
+            if (loaded == 0) {
+                showInfoAlert("Mở file log", "File không có dòng sự kiện hợp lệ nào.");
             }
-        } catch (Exception ignored) {}
-        final int port = parsedPort;
-        String user = smtpUserField.getText() != null ? smtpUserField.getText().trim() : "";
-        String pass = smtpPassField.getText() != null ? smtpPassField.getText().trim() : "";
-        String from = smtpFromField.getText() != null ? smtpFromField.getText().trim() : "";
+        } catch (IOException e) {
+            System.err.println("[Console] Không thể đọc file log: " + e.getMessage());
+            showErrorAlert("Mở file log thất bại", "Không đọc được file log: " + e.getMessage());
+        }
+    }
+
+    @FXML
+    public void onBackToLiveLog() {
+        if (activityView == null) {
+            return;
+        }
+        activityView.switchToLive();
+        fileModeBanner.setVisible(false);
+        fileModeBanner.setManaged(false);
+    }
+
+    private void onFilterByUser(String username) {
+        if (username == null || username.isBlank()) {
+            return;
+        }
+        groupFilter.setValue("Tất cả");
+        searchField.setText(username);
+        activityTable.requestFocus();
+    }
+
+    @FXML
+    public void onSaveSmtp() {
+        String host = trimOrEmpty(smtpHostField.getText());
+        int port = parseSmtpPort(smtpPortField.getText(), 465);
+        String user = trimOrEmpty(smtpUserField.getText());
+        String pass = trimOrEmpty(smtpPassField.getText());
+        String from = trimOrEmpty(smtpFromField.getText());
 
         PREFS.put("smtpHost", host);
         PREFS.put("smtpPort", String.valueOf(port));
@@ -162,92 +293,95 @@ public class ServerConsoleController {
 
         runtime.applySmtp(host, port, user, pass, from);
         updateSmtpChip();
-        smtpConnResultLabel.setText("✓ Đã lưu cấu hình SMTP.");
-        smtpConnResultLabel.setStyle("-fx-text-fill: #248046;");
+        setFeedback(smtpConnResultLabel, "✓ Đã lưu cấu hình SMTP.", "feedback-ok");
     }
 
     @FXML
     public void onTestConnection() {
-        String host = smtpHostField.getText() != null ? smtpHostField.getText().trim() : "smtp.gmail.com";
-        int parsedPort = 465;
-        try {
-            if (smtpPortField.getText() != null && !smtpPortField.getText().isBlank()) {
-                parsedPort = Integer.parseInt(smtpPortField.getText().trim());
-            }
-        } catch (Exception ignored) {}
-        final int port = parsedPort;
-        String user = smtpUserField.getText() != null ? smtpUserField.getText().trim() : "";
-        String pass = smtpPassField.getText() != null ? smtpPassField.getText().trim() : "";
+        String hostText = trimOrEmpty(smtpHostField.getText());
+        String host = hostText.isEmpty() ? "smtp.gmail.com" : hostText;
+        int port = parseSmtpPort(smtpPortField.getText(), 465);
+        String user = trimOrEmpty(smtpUserField.getText());
+        String pass = trimOrEmpty(smtpPassField.getText());
 
         if (user.isEmpty() || !user.contains("@")) {
-            smtpConnResultLabel.setText("Vui lòng nhập địa chỉ Email/Username hợp lệ!");
-            smtpConnResultLabel.setStyle("-fx-text-fill: #DA373C;");
+            setFeedback(smtpConnResultLabel, "Vui lòng nhập địa chỉ Email/Username hợp lệ!", "feedback-error");
             return;
         }
         if (pass.isEmpty()) {
-            smtpConnResultLabel.setText("Vui lòng nhập Mật khẩu ứng dụng (App Password)!");
-            smtpConnResultLabel.setStyle("-fx-text-fill: #DA373C;");
+            setFeedback(smtpConnResultLabel, "Vui lòng nhập Mật khẩu ứng dụng (App Password)!", "feedback-error");
             return;
         }
 
         testConnBtn.setDisable(true);
         saveSmtpBtn.setDisable(true);
-        smtpConnResultLabel.setText("Đang kiểm tra kết nối và xác thực tới " + host + ":" + port + "...");
-        smtpConnResultLabel.setStyle("-fx-text-fill: #5865F2;");
+        setFeedback(smtpConnResultLabel,
+                "Đang kiểm tra kết nối và xác thực tới " + host + ":" + port + "...", "feedback-info");
 
-        new Thread(() -> {
+        Thread worker = new Thread(() -> {
             try {
                 runtime.testSmtpConnection(host, port, user, pass);
-                javafx.application.Platform.runLater(() -> {
-                    testConnBtn.setDisable(false);
-                    saveSmtpBtn.setDisable(false);
-                    smtpConnResultLabel.setText("✅ Kết nối và xác thực SMTP thành công!");
-                    smtpConnResultLabel.setStyle("-fx-text-fill: #248046; -fx-font-weight: bold;");
-                });
+                Platform.runLater(() -> onSmtpConnectionSuccess());
             } catch (Exception e) {
-                javafx.application.Platform.runLater(() -> {
-                    testConnBtn.setDisable(false);
-                    saveSmtpBtn.setDisable(false);
-                    smtpConnResultLabel.setText("❌ " + e.getMessage());
-                    smtpConnResultLabel.setStyle("-fx-text-fill: #DA373C;");
-                });
+                Platform.runLater(() -> onSmtpConnectionFailure(e.getMessage()));
             }
-        }, "SMTP-Conn-Test").start();
+        }, "SMTP-Conn-Test");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void onSmtpConnectionSuccess() {
+        testConnBtn.setDisable(false);
+        saveSmtpBtn.setDisable(false);
+        setFeedback(smtpConnResultLabel, "✓ Kết nối và xác thực SMTP thành công!", "feedback-ok");
+    }
+
+    private void onSmtpConnectionFailure(String message) {
+        testConnBtn.setDisable(false);
+        saveSmtpBtn.setDisable(false);
+        setFeedback(smtpConnResultLabel, "✗ " + message, "feedback-error");
     }
 
     @FXML
     public void onTestSmtp() {
-        String testEmail = smtpTestEmailField.getText() != null ? smtpTestEmailField.getText().trim() : "";
+        String testEmail = trimOrEmpty(smtpTestEmailField.getText());
         if (testEmail.isEmpty()) {
-            smtpTestResultLabel.setText("Vui lòng nhập email nhận thử nghiệm.");
-            smtpTestResultLabel.setStyle("-fx-text-fill: #DA373C;");
+            setFeedback(smtpTestResultLabel, "Vui lòng nhập email nhận thử nghiệm.", "feedback-error");
             return;
         }
-        smtpTestResultLabel.setText("Đang gửi...");
-        smtpTestResultLabel.setStyle("-fx-text-fill: #DBDEE1;");
-        new Thread(() -> {
+        testSmtpBtn.setDisable(true);
+        setFeedback(smtpTestResultLabel, "Đang gửi...", "feedback-muted");
+
+        Thread worker = new Thread(() -> {
             try {
                 runtime.testSmtp(testEmail);
-                javafx.application.Platform.runLater(() -> {
-                    smtpTestResultLabel.setText("✓ Gửi thử thành công tới " + testEmail);
-                    smtpTestResultLabel.setStyle("-fx-text-fill: #248046;");
-                });
+                Platform.runLater(() -> onSmtpTestSuccess(testEmail));
             } catch (Exception e) {
-                javafx.application.Platform.runLater(() -> {
-                    smtpTestResultLabel.setText("✗ Thất bại: " + e.getMessage());
-                    smtpTestResultLabel.setStyle("-fx-text-fill: #DA373C;");
-                });
+                Platform.runLater(() -> onSmtpTestFailure(e.getMessage()));
             }
-        }, "SMTP-Test").start();
+        }, "SMTP-Test");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void onSmtpTestSuccess(String testEmail) {
+        testSmtpBtn.setDisable(false);
+        setFeedback(smtpTestResultLabel, "✓ Gửi thử thành công tới " + testEmail, "feedback-ok");
+    }
+
+    private void onSmtpTestFailure(String message) {
+        testSmtpBtn.setDisable(false);
+        setFeedback(smtpTestResultLabel, "✗ Thất bại: " + message, "feedback-error");
     }
 
     private void updateSmtpChip() {
-        if (edu.vku.lancord.server.mail.MailService.isConfigured()) {
-            smtpStatusChip.setText("● Đã cấu hình (" + edu.vku.lancord.server.mail.MailService.getSmtpUser() + ")");
-            smtpStatusChip.setStyle("-fx-text-fill: #248046; -fx-font-weight: bold;");
+        smtpStatusChip.getStyleClass().removeAll("pill-ok", "pill-running");
+        if (MailService.isConfigured()) {
+            smtpStatusChip.setText("● Đã cấu hình (" + MailService.getSmtpUser() + ")");
+            smtpStatusChip.getStyleClass().add("pill-ok");
         } else {
             smtpStatusChip.setText("● Dev-mode (In mã OTP ra Activity Log)");
-            smtpStatusChip.setStyle("-fx-text-fill: #5865F2; -fx-font-weight: bold;");
+            smtpStatusChip.getStyleClass().add("pill-running");
         }
     }
 
@@ -295,6 +429,9 @@ public class ServerConsoleController {
         if (clockTimer != null) {
             clockTimer.stop();
         }
+        if (onlineView != null) {
+            onlineView.shutdown();
+        }
         runtime.stop();
     }
 
@@ -326,14 +463,14 @@ public class ServerConsoleController {
     }
 
     private void setRunningState(boolean running) {
-        stateLabel.getStyleClass().removeAll("badge-ok", "badge-bad");
-        stateLabel.getStyleClass().add(running ? "badge-ok" : "badge-bad");
+        stateLabel.getStyleClass().removeAll("pill-running", "pill-stopped");
+        stateLabel.getStyleClass().add(running ? "pill-running" : "pill-stopped");
         stateLabel.setText(running ? "● Đang chạy · port " + runtime.getPort() : "● Đã dừng");
     }
 
     /** Đọc port từ ô nhập. Trả -1 (và báo trên log) nếu không hợp lệ. */
     private int readPort() {
-        String raw = portField.getText() == null ? "" : portField.getText().trim();
+        String raw = trimOrEmpty(portField.getText());
         try {
             int port = Integer.parseInt(raw);
             if (port < ServerRuntime.MIN_PORT || port > ServerRuntime.MAX_PORT) {
@@ -350,6 +487,58 @@ public class ServerConsoleController {
             drainEvents();
             return -1;
         }
+    }
+
+    private static int parseSmtpPort(String raw, int fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            int parsed = Integer.parseInt(raw.trim());
+            return parsed > 0 ? parsed : fallback;
+        } catch (NumberFormatException e) {
+            System.err.println("[Console] Port SMTP không hợp lệ \"" + raw + "\", dùng mặc định " + fallback);
+            return fallback;
+        }
+    }
+
+    private static void setFeedback(Label label, String message, String cssClass) {
+        label.getStyleClass().removeAll("feedback-ok", "feedback-error", "feedback-info", "feedback-muted");
+        label.getStyleClass().add(cssClass);
+        label.setText(message);
+    }
+
+    private static String trimOrEmpty(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private Window ownerWindow() {
+        if (activityTable != null && activityTable.getScene() != null) {
+            return activityTable.getScene().getWindow();
+        }
+        return null;
+    }
+
+    private void showInfoAlert(String title, String content) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, content);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        Window owner = ownerWindow();
+        if (owner != null) {
+            alert.initOwner(owner);
+        }
+        alert.showAndWait();
+    }
+
+    private void showErrorAlert(String title, String content) {
+        Alert alert = new Alert(Alert.AlertType.ERROR, content);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        Window owner = ownerWindow();
+        if (owner != null) {
+            alert.initOwner(owner);
+        }
+        alert.showAndWait();
     }
 
     /**

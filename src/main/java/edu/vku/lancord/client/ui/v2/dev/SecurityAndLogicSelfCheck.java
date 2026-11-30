@@ -14,16 +14,24 @@ import edu.vku.lancord.common.protocol.JsonUtil;
 import edu.vku.lancord.common.protocol.Message;
 import edu.vku.lancord.common.protocol.MessageType;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 /**
  * Pure client-side UI v2 logic & state-sync self-check (respects 10-architecture.md).
@@ -207,6 +215,7 @@ public class SecurityAndLogicSelfCheck {
                                 Platform.runLater(() -> {
                                     check("Disconnected send unlocks joinGroup callback",
                                             disconnStatus.get() != null && disconnStatus.get().startsWith("ERROR:"));
+                                    checkClientCssGroupCardHover();
                                     sub.close();
                                     backend.clearSessionState();
                                     AppState.getInstance().resetSession();
@@ -218,5 +227,55 @@ public class SecurityAndLogicSelfCheck {
                 });
             });
         });
+    }
+
+    private static void checkClientCssGroupCardHover() {
+        List<String> cssWarnings = new CopyOnWriteArrayList<>();
+        Logger rootLogger = Logger.getLogger("");
+        Handler capture = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record != null && record.getMessage() != null) {
+                    String msg = record.getMessage();
+                    if (msg.contains("ClassCastException") || msg.contains("-zc-brand")) {
+                        cssWarnings.add(msg);
+                    }
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        rootLogger.addHandler(capture);
+        try {
+            VBox box = new VBox();
+            GroupCard card = new GroupCard();
+            card.setGroup(new GroupSummary(9, "CSS Test", "Verify hover paint", null, "OPEN", true, 3, 1, "NONE"), null);
+            Label chLabel = new Label("#general");
+            chLabel.getStyleClass().add("channel-name");
+            HBox chRow = new HBox(chLabel);
+            chRow.getStyleClass().addAll("channel-row", "channel-active");
+            box.getChildren().addAll(card, chRow);
+
+            Scene scene = new Scene(box, 420, 260);
+            scene.getStylesheets().addAll(
+                    SecurityAndLogicSelfCheck.class.getResource("/edu/vku/lancord/client/ui/v2/theme/tokens.css").toExternalForm(),
+                    SecurityAndLogicSelfCheck.class.getResource("/edu/vku/lancord/client/ui/v2/theme/zalo-light.css").toExternalForm(),
+                    SecurityAndLogicSelfCheck.class.getResource("/edu/vku/lancord/client/ui/v2/theme/components.css").toExternalForm()
+            );
+            box.applyCss();
+            box.layout();
+            card.pseudoClassStateChanged(PseudoClass.getPseudoClass("hover"), true);
+            card.applyCss();
+
+            check("Client CSS .group-card:hover & .channel-active zero ClassCastException", cssWarnings.isEmpty());
+        } finally {
+            rootLogger.removeHandler(capture);
+        }
     }
 }
