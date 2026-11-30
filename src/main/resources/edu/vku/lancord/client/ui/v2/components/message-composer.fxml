@@ -1,43 +1,54 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
-<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextArea?>
 <?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.Priority?>
+<?import javafx.scene.layout.Pane?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
+<?import javafx.scene.text.TextFlow?>
 <?import edu.vku.lancord.client.ui.v2.components.IconButton?>
 
 <fx:root type="javafx.scene.layout.VBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
-         spacing="8" style="-fx-background-color: -zc-canvas; -fx-border-color: -zc-divider transparent transparent transparent; -fx-border-width: 1px 0 0 0; -fx-padding: 8px 16px 12px 16px;">
+         spacing="0" style="-fx-background-color: -zc-canvas; -fx-border-color: -zc-divider transparent transparent transparent; -fx-border-width: 1px 0 0 0;">
 
-    <!-- Optional Floating Drawer / Tray Host -->
-    <StackPane fx:id="drawerHost" managed="false" visible="false" alignment="BOTTOM_CENTER" style="-fx-padding: 0 0 4px 0;" />
+    <!-- Optional Floating Drawer / Tray Host (Emoji / Sticker / Attachment / Voice Recorder) -->
+    <StackPane fx:id="drawerHost" managed="false" visible="false" alignment="BOTTOM_CENTER"
+               style="-fx-padding: 8px 16px 4px 16px; -fx-border-color: transparent transparent -zc-divider transparent; -fx-border-width: 0 0 1px 0;" />
 
-    <!-- Live Color Emoji Preview Bar -->
-    <HBox fx:id="emojiPreviewBar" managed="false" visible="false" alignment="CENTER_LEFT" spacing="6"
-          style="-fx-background-color: -zc-surface-1; -fx-background-radius: 12px; -fx-padding: 6px 12px;" />
+    <!-- Zalo-style 2-tier Composer Box -->
+    <VBox fx:id="inputBar" spacing="0" style="-fx-background-color: -zc-canvas;">
 
-    <!-- Main Input Bar -->
-    <HBox fx:id="inputBar" alignment="CENTER_LEFT" spacing="6" prefHeight="48" minHeight="48"
-          style="-fx-background-color: -zc-surface-1; -fx-background-radius: 24px; -fx-padding: 0 8px 0 12px;">
-
-        <!-- Emoji, Sticker, Attachment buttons -->
-        <IconButton fx:id="emojiBtn" accessibleText="Choose emoji" />
-        <IconButton fx:id="stickerBtn" accessibleText="Choose sticker" />
-        <IconButton fx:id="attachBtn" accessibleText="Attach file or photo" />
-
-        <!-- Input Text Field -->
-        <TextField fx:id="textField" promptText="Message..." HBox.hgrow="ALWAYS"
-                   style="-fx-background-color: transparent; -fx-border-color: transparent; -fx-font-size: 14px; -fx-padding: 0 6px;" />
-
-        <!-- Dynamic Action: Mic vs Send -->
-        <StackPane fx:id="actionBtnHost">
+        <!-- Top Toolbar: Emoji, Sticker, Attach, Voice -->
+        <HBox fx:id="toolbarBox" alignment="CENTER_LEFT" spacing="4" prefHeight="38" minHeight="38"
+              style="-fx-padding: 4px 12px; -fx-border-color: transparent transparent -zc-divider transparent; -fx-border-width: 0 0 1px 0;">
+            <IconButton fx:id="emojiBtn" accessibleText="Choose emoji" />
+            <IconButton fx:id="stickerBtn" accessibleText="Choose sticker" />
+            <IconButton fx:id="attachBtn" accessibleText="Attach file or photo" />
             <IconButton fx:id="micBtn" accessibleText="Record voice message" />
-            <Button fx:id="sendBtn" styleClass="btn-primary" prefWidth="36" prefHeight="36" minWidth="36" minHeight="36"
-                    style="-fx-background-radius: 18px; -fx-padding: 0; -fx-alignment: CENTER;" managed="false" visible="false" />
+        </HBox>
+
+        <!-- Editor Area: Multi-line TextArea + Synced Color Emoji TextFlow Overlay -->
+        <StackPane fx:id="editorHost" alignment="TOP_LEFT" style="-fx-padding: 6px 12px 2px 12px;">
+            <TextArea fx:id="textArea" wrapText="true" styleClass="composer-textarea"
+                      prefHeight="38" minHeight="38" maxHeight="143" />
+            <Label fx:id="placeholderLabel" text="Message..." mouseTransparent="true"
+                   styleClass="composer-placeholder" StackPane.alignment="TOP_LEFT" />
+            <Pane fx:id="overlayClipPane" mouseTransparent="true" pickOnBounds="false" StackPane.alignment="TOP_LEFT">
+                <TextFlow fx:id="emojiOverlayFlow" mouseTransparent="true" styleClass="composer-overlay-flow" />
+            </Pane>
         </StackPane>
-    </HBox>
+
+        <!-- Bottom-right Action Row: Hint + Send -->
+        <HBox alignment="CENTER_RIGHT" spacing="8" prefHeight="40" minHeight="40"
+              style="-fx-padding: 0 12px 8px 12px;">
+            <Label fx:id="hintLabel" text="Shift+Enter để xuống dòng"
+                   style="-fx-font-size: 11px; -fx-text-fill: -zc-ink-4;" />
+            <Region HBox.hgrow="ALWAYS" />
+            <Button fx:id="sendBtn" styleClass="btn-primary" prefWidth="34" prefHeight="34" minWidth="34" minHeight="34"
+                    style="-fx-background-radius: 17px; -fx-padding: 0; -fx-alignment: CENTER;" />
+        </HBox>
+    </VBox>
 </fx:root>

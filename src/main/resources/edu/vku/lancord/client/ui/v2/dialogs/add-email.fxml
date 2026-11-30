@@ -31,7 +31,7 @@
 
         <!-- STEP 1: Enter email -->
         <VBox fx:id="stepEmailBox" spacing="12">
-            <Label text="Email Address *" styleClass="t-label" />
+            <Label fx:id="emailStepLabel" text="Email Address *" styleClass="t-label" />
             <TextField fx:id="emailField" promptText="name@example.com" styleClass="text-field" prefHeight="40" />
             <Label fx:id="emailError" text="Please enter a valid email address" style="-fx-text-fill: -zc-danger; -fx-font-size: 11px;" visible="false" managed="false" />
             <Button fx:id="sendCodeBtn" text="Send verification code" styleClass="btn-primary" />

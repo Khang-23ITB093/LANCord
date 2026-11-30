@@ -84,7 +84,7 @@ public class ViewRouter {
         return top != null ? top.controller : null;
     }
 
-    private void disposeCurrent() {
+    public void disposeCurrent() {
         Entry current = stack.peek();
         if (current != null && current.controller instanceof Disposable d) {
             try {

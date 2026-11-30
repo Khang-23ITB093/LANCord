@@ -29,6 +29,9 @@ public class RailController implements Initializable {
     @FXML private AvatarView railProfileBtn;
     @FXML private ToggleButton railSettingsBtn;
     @FXML private Badge unreadBadgeRail;
+    @FXML private Badge friendsBadgeRail;
+    @FXML private Badge groupsBadgeRail;
+    @FXML private Badge notificationsBadgeRail;
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -46,11 +49,26 @@ public class RailController implements Initializable {
         railProfileBtn.setOnline(true);
         railProfileBtn.setClickable(() -> AppState.getInstance().setCurrentSection(NavSection.SETTINGS));
 
-        // Unread badge binding
-        AppState.getInstance().totalUnreadProperty().addListener((obs, oldVal, newVal) -> {
-            unreadBadgeRail.setCount(newVal.intValue());
-        });
-        unreadBadgeRail.setCount(AppState.getInstance().getTotalUnread());
+        // Badge bindings (Chats, Friends, Groups, Notifications)
+        AppState state = AppState.getInstance();
+        state.totalUnreadProperty().addListener((obs, oldVal, newVal) -> unreadBadgeRail.setCount(newVal.intValue()));
+        unreadBadgeRail.setCount(state.getTotalUnread());
+
+        if (friendsBadgeRail != null) {
+            state.pendingFriendRequestCountProperty().addListener((obs, ov, nv) ->
+                    friendsBadgeRail.setCount(nv.intValue()));
+            friendsBadgeRail.setCount(state.getPendingFriendRequestCount());
+        }
+        if (groupsBadgeRail != null) {
+            state.pendingGroupJoinRequestCountProperty().addListener((obs, ov, nv) ->
+                    groupsBadgeRail.setCount(nv.intValue()));
+            groupsBadgeRail.setCount(state.getPendingGroupJoinRequestCount());
+        }
+        if (notificationsBadgeRail != null) {
+            state.unreadNotificationCountProperty().addListener((obs, ov, nv) ->
+                    notificationsBadgeRail.setCount(nv.intValue()));
+            notificationsBadgeRail.setCount(state.getUnreadNotificationCountProp());
+        }
 
         // Nav click actions
         railChatsBtn.setOnAction(e -> {
@@ -96,8 +114,14 @@ public class RailController implements Initializable {
             updateIcons();
         });
 
-        if (AppState.getInstance().getCurrentUser() != null) {
-            railProfileBtn.setUser(AppState.getInstance().getCurrentUser().getDisplayName(), null);
+        state.currentUserProperty().addListener((obs, ov, user) -> updateProfileAvatar(user));
+        updateProfileAvatar(state.getCurrentUser());
+    }
+
+    private void updateProfileAvatar(edu.vku.lancord.common.model.User user) {
+        if (user != null) {
+            String name = user.getDisplayName() != null ? user.getDisplayName() : user.getUsername();
+            railProfileBtn.setUser(user.getId(), name, user.getAvatarPath());
         }
     }
 

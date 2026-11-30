@@ -80,22 +80,29 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     private Consumer<String> pendingOtpSent;
     private Consumer<String> pendingOtpError;
+    private Runnable pendingCurrentEmailVerified;
 
-    private Consumer<List<User>> pendingUserSearch;
+    private final java.util.Queue<Consumer<List<User>>> pendingUserSearch = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private Consumer<List<FriendItem>> pendingFriendsList;
     private Consumer<List<FriendRequestItem>> pendingFriendRequestsList;
 
-    private Consumer<List<GroupSummary>> pendingGroupSearch;
-    private Consumer<GroupDetail> pendingGroupDetail;
-    private Consumer<List<MemberItem>> pendingGroupMembers;
-    private Consumer<String> pendingGroupJoin;
+    private final java.util.Queue<Consumer<List<GroupSummary>>> pendingGroupSearch = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.Queue<Consumer<GroupDetail>> pendingGroupDetail = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.Queue<Consumer<List<MemberItem>>> pendingGroupMembers = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.Queue<Consumer<String>> pendingGroupJoin = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private Consumer<RoomState> pendingRoomState;
 
     private Consumer<List<ConversationItem>> pendingConversations;
     private Consumer<List<ChatMessage>> pendingChatHistory;
     private Consumer<ChatMessage> pendingSentMessage;
 
-    private Consumer<List<JoinRequestItem>> pendingJoinRequests;
+    private final java.util.Queue<Consumer<List<JoinRequestItem>>> pendingJoinRequests = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.Queue<PendingFriendSend> pendingFriendSend = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.Queue<Consumer<Boolean>> pendingKickResult = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private Consumer<Boolean> pendingFriendRespondResult;
+
+    record PendingFriendSend(int userId, Consumer<Boolean> done, Consumer<String> onError) {}
+    private Consumer<Boolean> pendingJoinDecisionResult;
     private Consumer<ChannelItem> pendingChannelCreated;
     private Consumer<GroupDetail> pendingCreateGroup;
 
@@ -122,6 +129,8 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     private final List<Consumer<String>> callRejectedListeners = new CopyOnWriteArrayList<>();
     private final List<java.util.function.BiConsumer<Integer, List<ChannelItem>>> channelListListeners = new CopyOnWriteArrayList<>();
     private final List<Runnable> groupMembershipListeners = new CopyOnWriteArrayList<>();
+    private final List<java.util.function.BiConsumer<List<FriendItem>, List<FriendRequestItem>>> friendListDataListeners = new CopyOnWriteArrayList<>();
+    private final List<java.util.function.BiConsumer<Integer, List<JoinRequestItem>>> joinRequestsListeners = new CopyOnWriteArrayList<>();
     private final List<Consumer<TypingStatus>> typingListeners = new CopyOnWriteArrayList<>();
     private final List<java.util.function.BiConsumer<Integer, List<MessageReaction>>> reactionListeners = new CopyOnWriteArrayList<>();
 
@@ -182,6 +191,37 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
         pendingProfileError = null;
         pendingOtpSent = null;
         pendingOtpError = null;
+        pendingCurrentEmailVerified = null;
+    }
+
+    public void clearSessionState() {
+        currentUser = null;
+        clearPendingAuthCallbacks();
+        pendingUserSearch.clear();
+        pendingFriendsList = null;
+        pendingFriendRequestsList = null;
+        pendingGroupSearch.clear();
+        pendingGroupDetail.clear();
+        pendingGroupMembers.clear();
+        pendingGroupJoin.clear();
+        pendingRoomState = null;
+        pendingConversations = null;
+        pendingChatHistory = null;
+        pendingSentMessage = null;
+        pendingJoinRequests.clear();
+        pendingFriendSend.clear();
+        pendingKickResult.clear();
+        pendingFriendRespondResult = null;
+        pendingJoinDecisionResult = null;
+        pendingChannelCreated = null;
+        pendingCreateGroup = null;
+        pendingUploadInit = null;
+        pendingFileList = null;
+        pendingAvatarDone = null;
+        pendingAvatarError = null;
+        uploadsAwaitingComplete.clear();
+        pendingDownloads.clear();
+        fetchWaiters.clear();
     }
 
     @Override
@@ -313,6 +353,27 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     }
 
     @Override
+    public void requestCurrentEmailVerification(Consumer<String> onMaskedEmailSent, Consumer<String> onError) {
+        clearPendingAuthCallbacks();
+        this.pendingOtpSent = onMaskedEmailSent;
+        this.pendingOtpError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("verifyCurrent", true);
+        send(new Message(MessageType.EMAIL_BIND_REQ, node));
+    }
+
+    @Override
+    public void verifyCurrentEmailCode(String code, Runnable onVerified, Consumer<String> onError) {
+        clearPendingAuthCallbacks();
+        this.pendingCurrentEmailVerified = onVerified;
+        this.pendingOtpError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("verifyCurrent", true);
+        node.put("code", code);
+        send(new Message(MessageType.EMAIL_BIND_VERIFY, node));
+    }
+
+    @Override
     public void requestPasswordChange(String currentPassword, Consumer<String> onMaskedEmailSent, Consumer<String> onError) {
         clearPendingAuthCallbacks();
         this.pendingOtpSent = onMaskedEmailSent;
@@ -324,32 +385,29 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void changePassword(String currentPassword, String code, String newPassword, Consumer<Boolean> done, Consumer<String> onError) {
-        if (code == null || code.trim().isEmpty()) {
-            requestPasswordChange(currentPassword, masked -> {
-                if (done != null) {
-                    done.accept(true);
-                }
-            }, onError);
-        } else {
-            clearPendingAuthCallbacks();
-            this.pendingProfileSuccess = profile -> {
-                if (done != null) {
-                    done.accept(true);
-                }
-            };
-            this.pendingProfileError = onError;
-            ObjectNode node = JsonUtil.createObjectNode();
-            node.put("code", code);
-            node.put("newPassword", newPassword);
-            send(new Message(MessageType.PASSWORD_CHANGE_VERIFY, node));
+        clearPendingAuthCallbacks();
+        this.pendingProfileSuccess = profile -> {
+            if (done != null) {
+                done.accept(true);
+            }
+        };
+        this.pendingProfileError = onError;
+        ObjectNode node = JsonUtil.createObjectNode();
+        if (currentPassword != null) {
+            node.put("currentPassword", currentPassword);
         }
+        if (code != null && !code.trim().isEmpty()) {
+            node.put("code", code.trim());
+        }
+        node.put("newPassword", newPassword);
+        send(new Message(MessageType.PASSWORD_CHANGE_VERIFY, node));
     }
 
     // ─── DirectoryApi ───────────────────────────────────────────────────────────
 
     @Override
     public void searchUsers(String query, Consumer<List<User>> done) {
-        this.pendingUserSearch = done;
+        if (done != null) this.pendingUserSearch.offer(done);
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("query", query);
         send(new Message(MessageType.USER_SEARCH_REQ, node));
@@ -369,24 +427,34 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void sendFriendRequest(int userId, Consumer<Boolean> done, Consumer<String> onError) {
+        AppState.getInstance().getOutgoingFriendRequestIds().add(userId);
+        pendingFriendSend.offer(new PendingFriendSend(userId, done, onError));
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("userId", userId);
         send(new Message(MessageType.FRIEND_REQUEST_SEND, node));
+    }
+
+    @Override
+    public void cancelFriendRequest(int userId, Consumer<Boolean> done) {
+        AppState.getInstance().getOutgoingFriendRequestIds().remove(userId);
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("userId", userId);
+        send(new Message(MessageType.FRIEND_REQUEST_CANCEL, node));
         if (done != null) Platform.runLater(() -> done.accept(true));
     }
 
     @Override
     public void respondFriendRequest(int requestId, boolean accept, Consumer<Boolean> done) {
+        this.pendingFriendRespondResult = done;
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("requestId", requestId);
         node.put("accept", accept);
         send(new Message(MessageType.FRIEND_RESPOND, node));
-        if (done != null) Platform.runLater(() -> done.accept(true));
     }
 
     @Override
     public void searchGroups(String query, boolean onlyPublic, Consumer<List<GroupSummary>> done) {
-        this.pendingGroupSearch = done;
+        if (done != null) this.pendingGroupSearch.offer(done);
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("query", query);
         node.put("onlyPublic", onlyPublic);
@@ -395,7 +463,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void loadGroupDetail(int groupId, Consumer<GroupDetail> done) {
-        this.pendingGroupDetail = done;
+        if (done != null) this.pendingGroupDetail.offer(done);
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("groupId", groupId);
         send(new Message(MessageType.GROUP_DETAIL_REQ, node));
@@ -403,7 +471,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void loadGroupMembers(int groupId, Consumer<List<MemberItem>> done) {
-        this.pendingGroupMembers = done;
+        if (done != null) this.pendingGroupMembers.offer(done);
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("groupId", groupId);
         send(new Message(MessageType.GROUP_MEMBERS_REQ, node));
@@ -411,10 +479,27 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void joinGroup(int groupId, Consumer<String> doneMembership) {
-        this.pendingGroupJoin = doneMembership;
+        if (doneMembership != null) this.pendingGroupJoin.offer(doneMembership);
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("groupId", groupId);
         send(new Message(MessageType.GROUP_JOIN_REQ, node));
+    }
+
+    @Override
+    public void cancelGroupJoin(int groupId, Consumer<Boolean> done) {
+        cancelGroupJoinStatus(groupId, status -> {
+            if (done != null) {
+                done.accept("NONE".equalsIgnoreCase(status));
+            }
+        });
+    }
+
+    @Override
+    public void cancelGroupJoinStatus(int groupId, Consumer<String> doneMembership) {
+        if (doneMembership != null) this.pendingGroupJoin.offer(doneMembership);
+        ObjectNode node = JsonUtil.createObjectNode();
+        node.put("groupId", groupId);
+        send(new Message(MessageType.GROUP_JOIN_CANCEL, node));
     }
 
     @Override
@@ -544,7 +629,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void listJoinRequests(int groupId, Consumer<List<JoinRequestItem>> done) {
-        this.pendingJoinRequests = done;
+        if (done != null) this.pendingJoinRequests.offer(done);
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("groupId", groupId);
         send(new Message(MessageType.GROUP_JOIN_REQUESTS_REQ, node));
@@ -552,29 +637,29 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     @Override
     public void decideJoinRequest(int groupId, int userId, boolean approve, Consumer<Boolean> done) {
+        this.pendingJoinDecisionResult = done;
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("groupId", groupId);
         node.put("userId", userId);
         node.put("approve", approve);
         node.put("accept", approve);
         send(new Message(MessageType.GROUP_JOIN_DECISION, node));
-        if (done != null) Platform.runLater(() -> done.accept(true));
     }
 
     @Override
     public void kickMember(int groupId, int userId, Consumer<Boolean> done) {
+        if (done != null) pendingKickResult.offer(done);
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("groupId", groupId);
         node.put("userId", userId);
         send(new Message(MessageType.GROUP_KICK, node));
-        if (done != null) Platform.runLater(() -> done.accept(true));
     }
 
     @Override
     public void updateGroupSettings(int groupId, String name, String description,
                                     String joinPolicy, boolean isPublic,
                                     Consumer<GroupDetail> done) {
-        this.pendingGroupDetail = done;
+        if (done != null) this.pendingGroupDetail.offer(done);
         ObjectNode node = JsonUtil.createObjectNode();
         node.put("groupId", groupId);
         if (name != null) node.put("name", name);
@@ -749,6 +834,28 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     public EventSubscription onGroupMembershipChanged(Runnable listener) {
         groupMembershipListeners.add(listener);
         return () -> groupMembershipListeners.remove(listener);
+    }
+
+    public EventSubscription onFriendListUpdated(java.util.function.BiConsumer<List<FriendItem>, List<FriendRequestItem>> listener) {
+        friendListDataListeners.add(listener);
+        return () -> friendListDataListeners.remove(listener);
+    }
+
+    public EventSubscription onJoinRequestsUpdated(java.util.function.BiConsumer<Integer, List<JoinRequestItem>> listener) {
+        joinRequestsListeners.add(listener);
+        return () -> joinRequestsListeners.remove(listener);
+    }
+
+    void handleFriendListUpdated(List<FriendItem> friends, List<FriendRequestItem> incoming) {
+        for (var listener : friendListDataListeners) {
+            listener.accept(friends, incoming);
+        }
+    }
+
+    void handleJoinRequestsUpdated(int groupId, List<JoinRequestItem> requests) {
+        for (var listener : joinRequestsListeners) {
+            listener.accept(groupId, requests);
+        }
     }
 
     void handleChannelListUpdated(int groupId, List<ChannelItem> channels) {
@@ -998,15 +1105,43 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
             connection.sendMessage(message);
         } else {
             Platform.runLater(() -> {
-                if (pendingLoginError != null) pendingLoginError.accept("Not connected to server");
-                if (pendingProfileError != null) pendingProfileError.accept("Not connected to server");
-                if (pendingOtpError != null) pendingOtpError.accept("Not connected to server");
+                Consumer<String> le = getAndClearPendingLoginError();
+                if (le != null) { getAndClearPendingLoginSuccess(); le.accept("Not connected to server"); }
+                Consumer<String> pe = getAndClearPendingProfileError();
+                if (pe != null) { getAndClearPendingProfileSuccess(); pe.accept("Not connected to server"); }
+                Consumer<String> oe = getAndClearPendingOtpError();
+                if (oe != null) { getAndClearPendingOtpSent(); oe.accept("Not connected to server"); }
+                Consumer<String> ae = getAndClearPendingAvatarError();
+                if (ae != null) { getAndClearPendingAvatarDone(); ae.accept("Not connected to server"); }
+                Consumer<String> gj = getAndClearPendingGroupJoin();
+                if (gj != null) gj.accept("ERROR:Not connected to server");
+                Consumer<GroupDetail> cg = getAndClearPendingCreateGroup();
+                if (cg != null) cg.accept(null);
+                Consumer<ChannelItem> cc = getAndClearPendingChannelCreated();
+                if (cc != null) cc.accept(null);
+                Consumer<RoomState> rs = getAndClearPendingRoomState();
+                if (rs != null) rs.accept(null);
+                Consumer<Boolean> fr = getAndClearPendingFriendRespondResult();
+                if (fr != null) fr.accept(false);
+                PendingFriendSend fs = getAndClearPendingFriendSend();
+                if (fs != null) {
+                    AppState.getInstance().getOutgoingFriendRequestIds().remove(fs.userId());
+                    if (fs.onError() != null) fs.onError().accept("Not connected to server");
+                }
+                Consumer<Boolean> kr = getAndClearPendingKickResult();
+                if (kr != null) kr.accept(false);
+                Consumer<Boolean> jd = getAndClearPendingJoinDecisionResult();
+                if (jd != null) jd.accept(false);
             });
         }
     }
 
     private void handleMessage(Message msg) {
         BackendMessageRouter.route(this, msg);
+    }
+
+    public void simulateIncomingForTest(Message msg) {
+        handleMessage(msg);
     }
 
     // Accessors for Router
@@ -1017,18 +1152,23 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     Consumer<String> getAndClearPendingProfileError() { Consumer<String> c = pendingProfileError; pendingProfileError = null; return c; }
     Consumer<String> getAndClearPendingOtpSent() { Consumer<String> c = pendingOtpSent; pendingOtpSent = null; return c; }
     Consumer<String> getAndClearPendingOtpError() { Consumer<String> c = pendingOtpError; pendingOtpError = null; return c; }
-    Consumer<List<User>> getAndClearPendingUserSearch() { Consumer<List<User>> c = pendingUserSearch; pendingUserSearch = null; return c; }
+    Runnable getAndClearPendingCurrentEmailVerified() { Runnable r = pendingCurrentEmailVerified; pendingCurrentEmailVerified = null; return r; }
+    Consumer<List<User>> getAndClearPendingUserSearch() { return pendingUserSearch.poll(); }
     Consumer<List<FriendItem>> getAndClearPendingFriendsList() { Consumer<List<FriendItem>> c = pendingFriendsList; pendingFriendsList = null; return c; }
     Consumer<List<FriendRequestItem>> getAndClearPendingFriendRequestsList() { Consumer<List<FriendRequestItem>> c = pendingFriendRequestsList; pendingFriendRequestsList = null; return c; }
-    Consumer<List<GroupSummary>> getAndClearPendingGroupSearch() { Consumer<List<GroupSummary>> c = pendingGroupSearch; pendingGroupSearch = null; return c; }
-    Consumer<GroupDetail> getAndClearPendingGroupDetail() { Consumer<GroupDetail> c = pendingGroupDetail; pendingGroupDetail = null; return c; }
-    Consumer<List<MemberItem>> getAndClearPendingGroupMembers() { Consumer<List<MemberItem>> c = pendingGroupMembers; pendingGroupMembers = null; return c; }
-    Consumer<String> getAndClearPendingGroupJoin() { Consumer<String> c = pendingGroupJoin; pendingGroupJoin = null; return c; }
+    Consumer<List<GroupSummary>> getAndClearPendingGroupSearch() { return pendingGroupSearch.poll(); }
+    Consumer<GroupDetail> getAndClearPendingGroupDetail() { return pendingGroupDetail.poll(); }
+    Consumer<List<MemberItem>> getAndClearPendingGroupMembers() { return pendingGroupMembers.poll(); }
+    Consumer<String> getAndClearPendingGroupJoin() { return pendingGroupJoin.poll(); }
     Consumer<RoomState> getAndClearPendingRoomState() { Consumer<RoomState> c = pendingRoomState; pendingRoomState = null; return c; }
     Consumer<List<ConversationItem>> getAndClearPendingConversations() { Consumer<List<ConversationItem>> c = pendingConversations; pendingConversations = null; return c; }
     Consumer<List<ChatMessage>> getAndClearPendingChatHistory() { Consumer<List<ChatMessage>> c = pendingChatHistory; pendingChatHistory = null; return c; }
     Consumer<ChatMessage> getAndClearPendingSentMessage() { Consumer<ChatMessage> c = pendingSentMessage; pendingSentMessage = null; return c; }
-    Consumer<List<JoinRequestItem>> getAndClearPendingJoinRequests() { Consumer<List<JoinRequestItem>> c = pendingJoinRequests; pendingJoinRequests = null; return c; }
+    Consumer<List<JoinRequestItem>> getAndClearPendingJoinRequests() { return pendingJoinRequests.poll(); }
+    PendingFriendSend getAndClearPendingFriendSend() { return pendingFriendSend.poll(); }
+    Consumer<Boolean> getAndClearPendingKickResult() { return pendingKickResult.poll(); }
+    Consumer<Boolean> getAndClearPendingFriendRespondResult() { Consumer<Boolean> c = pendingFriendRespondResult; pendingFriendRespondResult = null; return c; }
+    Consumer<Boolean> getAndClearPendingJoinDecisionResult() { Consumer<Boolean> c = pendingJoinDecisionResult; pendingJoinDecisionResult = null; return c; }
     Consumer<ChannelItem> getAndClearPendingChannelCreated() { Consumer<ChannelItem> c = pendingChannelCreated; pendingChannelCreated = null; return c; }
     Consumer<GroupDetail> getAndClearPendingCreateGroup() { Consumer<GroupDetail> c = pendingCreateGroup; pendingCreateGroup = null; return c; }
 

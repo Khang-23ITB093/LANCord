@@ -57,6 +57,8 @@ public class RoomPageController implements Initializable, Disposable {
 
     private ChatThreadBinder binder;
     private EventSubscription roomStateSubscription;
+    private EventSubscription membershipSubscription;
+    private javafx.beans.value.ChangeListener<edu.vku.lancord.common.model.GroupDetail> selectedGroupListener;
     private int channelId;
     private int groupId;
     private String roomName = "Room";
@@ -116,6 +118,25 @@ public class RoomPageController implements Initializable, Disposable {
         sideComposer.setOnVoiceRecorded(binder::attach);
 
         roomStateSubscription = BackendProvider.media().onRoomState(this::renderRoomState);
+        selectedGroupListener = (obs, ov, nv) -> {
+            if (ov != null && ov.getId() == groupId && nv == null && active) {
+                leaveRoom();
+            }
+        };
+        AppState.getInstance().selectedGroupProperty().addListener(selectedGroupListener);
+        membershipSubscription = BackendProvider.backend().onGroupMembershipChanged(() -> {
+            if (groupId > 0 && active) {
+                BackendProvider.directory().loadGroupDetail(groupId, detail -> {
+                    String m = detail != null ? detail.getMembership() : null;
+                    boolean member = "OWNER".equalsIgnoreCase(m)
+                            || "ADMIN".equalsIgnoreCase(m)
+                            || "MEMBER".equalsIgnoreCase(m);
+                    if (!member && active) {
+                        leaveRoom();
+                    }
+                });
+            }
+        });
         joinRoom();
     }
 
@@ -123,6 +144,10 @@ public class RoomPageController implements Initializable, Disposable {
         BackendProvider.media().joinRoom(channelId, state -> {
             if (!active) {
                 BackendProvider.media().leaveRoom(channelId, null);
+                return;
+            }
+            if (state == null) {
+                leaveRoom();
                 return;
             }
             joined = true;
@@ -335,8 +360,34 @@ public class RoomPageController implements Initializable, Disposable {
             joined = false;
         }
         if (ViewRouter.getMainRouter() != null) {
-            ViewRouter.getMainRouter().pop();
+            edu.vku.lancord.common.model.GroupDetail group = AppState.getInstance().getSelectedGroup();
+            ChannelItem fallbackText = findGeneralOrFirstTextChannel(group);
+            if (fallbackText != null) {
+                AppState.getInstance().setSelectedChannel(fallbackText);
+                ViewRouter.getMainRouter().navigate(edu.vku.lancord.client.ui.v2.router.Route.CHAT_GROUP, null);
+            } else {
+                AppState.getInstance().setSelectedChannel(null);
+                ViewRouter.getMainRouter().navigate(edu.vku.lancord.client.ui.v2.router.Route.WELCOME, null);
+            }
         }
+    }
+
+    private ChannelItem findGeneralOrFirstTextChannel(edu.vku.lancord.common.model.GroupDetail group) {
+        if (group == null || group.getChannels() == null) {
+            return null;
+        }
+        ChannelItem firstText = null;
+        for (ChannelItem ch : group.getChannels()) {
+            if ("TEXT".equalsIgnoreCase(ch.getKind())) {
+                if ("general".equalsIgnoreCase(ch.getName())) {
+                    return ch;
+                }
+                if (firstText == null) {
+                    firstText = ch;
+                }
+            }
+        }
+        return firstText;
     }
 
     @Override
@@ -347,6 +398,14 @@ public class RoomPageController implements Initializable, Disposable {
         media.setRoomFrameListener(null);
         media.setCallStateChangedListener(null);
         media.leaveRoomMediaOnly();
+        if (selectedGroupListener != null) {
+            AppState.getInstance().selectedGroupProperty().removeListener(selectedGroupListener);
+            selectedGroupListener = null;
+        }
+        if (membershipSubscription != null) {
+            membershipSubscription.close();
+            membershipSubscription = null;
+        }
         if (roomStateSubscription != null) {
             roomStateSubscription.close();
             roomStateSubscription = null;

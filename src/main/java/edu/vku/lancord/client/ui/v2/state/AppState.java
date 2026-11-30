@@ -25,7 +25,13 @@ public class AppState {
     private final ObservableList<ConversationItem> conversations = FXCollections.observableArrayList();
     private final ObservableList<NotificationItem> notifications = FXCollections.observableArrayList();
     private final ObservableSet<Integer> onlineUserIds = FXCollections.observableSet();
+    private final ObservableSet<Integer> friendUserIds = FXCollections.observableSet();
+    private final ObservableSet<Integer> outgoingFriendRequestIds = FXCollections.observableSet();
+    private final ObservableSet<Integer> incomingFriendRequestIds = FXCollections.observableSet();
     private final IntegerProperty totalUnread = new SimpleIntegerProperty(0);
+    private final IntegerProperty unreadNotificationCount = new SimpleIntegerProperty(0);
+    private final IntegerProperty pendingFriendRequestCount = new SimpleIntegerProperty(0);
+    private final IntegerProperty pendingGroupJoinRequestCount = new SimpleIntegerProperty(0);
     private final BooleanProperty disconnected = new SimpleBooleanProperty(false);
     private final StringProperty bannerMessage = new SimpleStringProperty(null);
 
@@ -54,6 +60,10 @@ public class AppState {
 
     /** Thêm thông báo trong RAM (server chưa lưu notification). */
     public void addNotification(String kind, String title, String body, String contextType, int contextId) {
+        addNotification(kind, title, body, contextType, contextId, 0);
+    }
+
+    public void addNotification(String kind, String title, String body, String contextType, int contextId, int actorId) {
         NotificationItem item = new NotificationItem();
         item.setKind(kind);
         item.setTitle(title);
@@ -62,7 +72,28 @@ public class AppState {
         item.setRead(false);
         item.setContextType(contextType);
         item.setContextId(contextId);
+        item.setActorId(actorId);
         notifications.add(0, item);
+        recomputeUnreadNotifications();
+    }
+
+    public void removeNotifications(String kind, int contextId, int actorId) {
+        boolean removed = notifications.removeIf(item -> {
+            if (kind != null && !kind.equalsIgnoreCase(item.getKind())) {
+                return false;
+            }
+            if (contextId > 0 && item.getContextId() != contextId) {
+                return false;
+            }
+            return actorId <= 0 || item.getActorId() <= 0 || item.getActorId() == actorId;
+        });
+        if (removed) {
+            recomputeUnreadNotifications();
+        }
+    }
+
+    public void recomputeUnreadNotifications() {
+        unreadNotificationCount.set(getUnreadNotificationCount());
     }
 
     public int getUnreadNotificationCount() {
@@ -74,11 +105,26 @@ public class AppState {
         }
         return unread;
     }
+
     public ObservableSet<Integer> getOnlineUserIds() { return onlineUserIds; }
+    public ObservableSet<Integer> getFriendUserIds() { return friendUserIds; }
+    public ObservableSet<Integer> getOutgoingFriendRequestIds() { return outgoingFriendRequestIds; }
+    public ObservableSet<Integer> getIncomingFriendRequestIds() { return incomingFriendRequestIds; }
 
     public IntegerProperty totalUnreadProperty() { return totalUnread; }
     public int getTotalUnread() { return totalUnread.get(); }
     public void setTotalUnread(int count) { this.totalUnread.set(count); }
+
+    public IntegerProperty unreadNotificationCountProperty() { return unreadNotificationCount; }
+    public int getUnreadNotificationCountProp() { return unreadNotificationCount.get(); }
+
+    public IntegerProperty pendingFriendRequestCountProperty() { return pendingFriendRequestCount; }
+    public int getPendingFriendRequestCount() { return pendingFriendRequestCount.get(); }
+    public void setPendingFriendRequestCount(int count) { this.pendingFriendRequestCount.set(Math.max(0, count)); }
+
+    public IntegerProperty pendingGroupJoinRequestCountProperty() { return pendingGroupJoinRequestCount; }
+    public int getPendingGroupJoinRequestCount() { return pendingGroupJoinRequestCount.get(); }
+    public void setPendingGroupJoinRequestCount(int count) { this.pendingGroupJoinRequestCount.set(Math.max(0, count)); }
 
     public BooleanProperty disconnectedProperty() { return disconnected; }
     public boolean isDisconnected() { return disconnected.get(); }
@@ -87,4 +133,25 @@ public class AppState {
     public StringProperty bannerMessageProperty() { return bannerMessage; }
     public String getBannerMessage() { return bannerMessage.get(); }
     public void setBannerMessage(String msg) { this.bannerMessage.set(msg); }
+
+    /** Xoá toàn bộ trạng thái phiên cũ khi đăng xuất hoặc đổi tài khoản. */
+    public void resetSession() {
+        disconnected.set(false);
+        bannerMessage.set(null);
+        currentUser.set(null);
+        currentSection.set(NavSection.CHATS);
+        selectedConversation.set(null);
+        selectedGroup.set(null);
+        selectedChannel.set(null);
+        conversations.clear();
+        notifications.clear();
+        onlineUserIds.clear();
+        friendUserIds.clear();
+        outgoingFriendRequestIds.clear();
+        incomingFriendRequestIds.clear();
+        totalUnread.set(0);
+        unreadNotificationCount.set(0);
+        pendingFriendRequestCount.set(0);
+        pendingGroupJoinRequestCount.set(0);
+    }
 }

@@ -704,3 +704,139 @@ files: message-composer.fxml, MessageComposer.java
 next: người dùng chạy thử client kiểm tra trực quan khi gõ/chèn emoji vào ô chat
 verify: build-ok (.\mvnw.cmd clean package -> BUILD SUCCESS, 170 source files; codegraph sync -> Synced 2 changed files)
 ngoài-repo: none
+
+
+## antigravity · 2026-11-30T17:10+07:00 · task: ui-v2-fixes-and-composer-multiline
+status: in-progress
+doing: Thực hiện plan đã duyệt (14 hạng mục): single-session chặn login thứ 2, chặn rò rỉ broadcast group #1 + reset AppState, thông báo file/reaction/group + Rail badges, preview ::LANCORD_CALL::, owner avatar/displayName, leave room về #general, quyền OWNER tạo kênh, fix Security Verified chip, bỏ OTP Change Password, bắt OTP email cũ khi Change Email, delay 3s + hủy request kết bạn/join group, và MessageComposer đa dòng hiển thị emoji màu trực tiếp.
+files: .agents/context/architecture.md, docs/flows/message-catalog.md, common/*, server/db/*, server/core/*, client/ui/v2/**, WORKLOG.md, PROGRESS.md
+next:
+  1. Ghi ADR #33, cập nhật message-catalog.md, MessageType, GroupDetail, CallLogFormatter
+  2. Cập nhật Server DB & Core (ServerManager, ClientHandler, AccountHandler, FriendHandler, GroupHandler, ConversationHandler, Repos)
+  3. Cập nhật Client State, API, NetworkBackend, BackendMessageRouter, MockBackend
+  4. Cập nhật UI: Rail badges, Sidebar, Notifications, Room, GroupManage, Settings, ChangePassword, AddEmail, DelayedActionButton, AddFriend, SearchResults, GroupCard, MessageComposer
+  5. Chạy .\mvnw.cmd clean package, codegraph sync, cập nhật WORKLOG done & PROGRESS.md
+verify: chưa chạy
+ngoài-repo: none
+
+## antigravity · 2026-11-30T17:19+07:00 · task: ui-v2-fixes-and-composer-multiline — kết thúc
+status: done
+doing: Hoàn thành 14 hạng mục sửa lỗi & nâng cấp UI v2 + Server theo plan đã duyệt: single-session chặn login thứ 2 (ADR #33), xóa nhánh broadcast group #1 + reset AppState khi thoát/đổi acc, thông báo file/reaction/group + Rail badges (Friends/Groups/Notifications), format preview ::LANCORD_CALL:: (CallLogFormatter), owner displayName + avatarPath ở GroupManage, leave room về #general, chỉ OWNER thấy & tạo Channel/Room, fix chip Verified cứng ở Security settings, bỏ OTP khỏi Change Password, bắt xác thực OTP email cũ trước khi Change Email mới, delay 3s + hủy request kết bạn & xin vào group (FRIEND_REQUEST_CANCEL, GROUP_JOIN_CANCEL), và MessageComposer đa dòng (Shift+Enter) tích hợp overlay TextFlow hiển thị emoji màu trực tiếp khớp caret.
+files: sửa .agents/context/architecture.md (ADR #33), docs/flows/message-catalog.md (88 types), MessageType.java, GroupDetail.java, FriendRepo.java, GroupRepo.java, ConversationReadRepo.java, ServerManager.java, ClientHandler.java, AccountHandler.java, FriendHandler.java, GroupHandler.java, ConversationHandler.java, AppState.java, ConnectionManager.java, ProfileApi.java, DirectoryApi.java, MockBackend.java, NetworkBackend.java, BackendMessageRouter.java, rail.fxml, RailController.java, AppShellController.java, SidebarController.java, ConversationRow.java, NotificationRow.java, NotificationsController.java, RoomPageController.java, GroupManageController.java, FriendsController.java, settings.fxml, SettingsController.java, change-password.fxml, ChangePasswordDialogController.java, add-email.fxml, AddEmailDialogController.java, AddFriendDialogController.java, SearchResultsController.java, GroupCard.java, message-composer.fxml, MessageComposer.java, components.css, WORKLOG.md, PROGRESS.md; tạo CallLogFormatter.java, DelayedActionButton.java
+next:
+  1. Khởi động lại Server (`run-server.bat`) để nạp bản build mới (`target/LANCord.jar`).
+  2. Kiểm thử thủ công 2–3 client trên LAN theo checklist trong `implementation_plan.md` / `walkthrough.md`.
+verify: build-ok (`.\mvnw.cmd clean package` = BUILD SUCCESS trong 11.835s, 172 file Java, 552 resources, tạo `target\LANCord.jar`; `MessageType` count = 88). Kiểm thử runtime GUI nhiều client: chưa chạy (chờ người dùng chạy thực tế).
+ngoài-repo: none
+
+## antigravity · 2026-11-30T18:29+07:00 · task: fix-composer-visual-and-request-revoke-sync
+status: in-progress
+doing: Thực hiện plan đã duyệt — (1) Lập ComposerVisualCheck tự test và fix triệt để MessageComposer (ẩn text gốc TextArea, bỏ scrollbar giả, khớp tọa độ emoji màu); (2) Đồng bộ thu hồi & chống duyệt trễ Group Join Request và Friend Request ở Server + Client UI.
+files: NotificationItem.java, AppState.java, GroupRepo.java, FriendRepo.java, GroupHandler.java, FriendHandler.java, DirectoryApi.java, GroupAdminApi.java, MockBackend.java, NetworkBackend.java, BackendMessageRouter.java, FriendsController.java, GroupManageController.java, message-composer.fxml, MessageComposer.java, components.css, ComposerVisualCheck.java (mới), WORKLOG.md, PROGRESS.md
+next:
+  1. Cập nhật NotificationItem (actorId) & AppState (removeNotifications)
+  2. Cập nhật Server (GroupRepo, FriendRepo, GroupHandler, FriendHandler)
+  3. Cập nhật Client Net & UI (NetworkBackend, BackendMessageRouter, FriendsController, GroupManageController)
+  4. Tạo ComposerVisualCheck, test & fix MessageComposer + chụp PNG tự kiểm chứng
+  5. Chạy .\mvnw.cmd clean package, ComposerVisualCheck, codegraph sync, WORKLOG done & walkthrough
+verify: chưa chạy
+ngoài-repo: none
+
+## antigravity · 2026-11-30T18:35+07:00 · task: fix-composer-visual-and-request-revoke-sync — kết thúc
+status: done
+doing: Hoàn thành (1) lập test trực quan độc lập ComposerVisualCheck + sửa triệt để MessageComposer (ẩn text gốc TextArea qua -fx-text-fill: transparent, bỏ scrollbar giả khi 1 dòng, khóa tọa độ overlayClipPane khớp 100% TextArea, kiểm chứng bằng 4 ảnh PNG); (2) đồng bộ thu hồi & chống duyệt trễ cho Group Join Request và Friend Request ở Server + Client UI.
+files: sửa NotificationItem.java, AppState.java, GroupRepo.java, FriendRepo.java, GroupHandler.java, FriendHandler.java, NetworkBackend.java, BackendMessageRouter.java, FriendsController.java, GroupManageController.java, SidebarController.java, message-composer.fxml, MessageComposer.java, components.css, WORKLOG.md, PROGRESS.md; tạo ComposerVisualCheck.java
+next:
+  1. Khởi động lại Server (`run-server.bat`) để nạp bản build mới (`target/LANCord.jar`).
+  2. Test tay trên 2 client: thu hồi request kết bạn / xin vào group trong khi Admin/người nhận đang mở sẵn UI hoặc bấm Approve/Accept trễ sau khi đã thu hồi.
+verify: build-ok (`.\mvnw.cmd clean package` = BUILD SUCCESS trong 12.357s, 174 file Java, 552 resources); `ComposerVisualCheck` = **0 failures** (4/4 ảnh PNG trong `build/ui-shots/composer-check-*.png` sạch, 0 scrollbar giả, text gốc transparent); `codegraph sync` synced thành công.
+ngoài-repo: none
+
+## antigravity · 2026-11-30T18:43+07:00 · task: zalo-style-composer-layout-and-caret
+status: done
+doing: Đổi MessageComposer sang bố cục Zalo 2 tầng, tự nở chiều cao khung chat và giữ con trỏ chuột nhấp nháy
+files: src/main/resources/edu/vku/lancord/client/ui/v2/components/message-composer.fxml, src/main/resources/edu/vku/lancord/client/ui/v2/theme/components.css, src/main/java/edu/vku/lancord/client/ui/v2/components/MessageComposer.java, src/main/java/edu/vku/lancord/client/ui/v2/dev/ComposerVisualCheck.java
+next: 1) Người dùng kiểm tra tay 2 client trên LAN cho toàn bộ luồng chat + thu hồi request
+verify: build-ok + ComposerVisualCheck 4/4 PNG PASS (failures=0, carets=1, composerH 141->149->164->231)
+ngoài-repo: none
+
+## antigravity · 2026-11-30T18:50+07:00 · task: fix-composer-emoji-btn-and-shift-enter-height
+status: in-progress
+doing: Đưa nút emoji lên thanh toolbar trên và chỉ tăng chiều cao MessageComposer khi có xuống dòng (Shift+Enter)
+files: src/main/resources/edu/vku/lancord/client/ui/v2/components/message-composer.fxml, src/main/java/edu/vku/lancord/client/ui/v2/components/MessageComposer.java, src/main/java/edu/vku/lancord/client/ui/v2/dev/ComposerVisualCheck.java
+next: 1) Sửa FXML + MessageComposer + ComposerVisualCheck 2) Build & chạy ComposerVisualCheck 3) Kiểm tra ảnh PNG
+verify: chưa chạy
+ngoài-repo: none
+
+## antigravity · 2026-11-30T18:52+07:00 · task: fix-composer-emoji-btn-and-shift-enter-height
+status: done
+doing: Đưa nút emoji lên thanh toolbar trên và chỉ tăng chiều cao MessageComposer khi có xuống dòng (Shift+Enter)
+files: src/main/resources/edu/vku/lancord/client/ui/v2/components/message-composer.fxml, src/main/java/edu/vku/lancord/client/ui/v2/components/MessageComposer.java, src/main/java/edu/vku/lancord/client/ui/v2/dev/ComposerVisualCheck.java
+next: 1) Người dùng test tay trên app thật
+verify: build-ok (11.785 s) + ComposerVisualCheck 0 failures (1-line taH=38.0 composerH=125.0, 3-line taH=80.0 composerH=167.0, carets=1)
+ngoài-repo: none
+
+## antigravity · 2026-11-30T20:16+07:00 · task: align-composer-emoji-baseline-and-caret
+status: in-progress
+doing: Thử phương án 1: đồng bộ kích thước emoji đều nhau (16px), override baselineOffset trong TextFlow và đo advanceWidth theo chuỗi dòng để giảm lệch con trỏ
+files: src/main/java/edu/vku/lancord/client/ui/v2/components/MessageComposer.java, src/main/java/edu/vku/lancord/client/ui/v2/dev/ComposerVisualCheck.java
+next: 1) Sửa MessageComposer & thêm đo lệch caret vào ComposerVisualCheck 2) Build & chạy đo số liệu thực tế
+verify: chưa chạy
+ngoài-repo: none
+
+## antigravity · 2026-11-30T20:18+07:00 · task: align-composer-emoji-baseline-and-caret
+status: done
+doing: Hoàn tất Phương án 1: đồng bộ kích thước emoji 16px, override baselineOffset trong TextFlow và đo advanceWidth theo ngữ cảnh dòng
+files: src/main/java/edu/vku/lancord/client/ui/v2/components/MessageComposer.java, src/main/java/edu/vku/lancord/client/ui/v2/dev/ComposerVisualCheck.java
+next: 1) Người dùng test tay gõ nhiều emoji + văn bản trên app thật; nếu vẫn lệch ở đoạn rất dài thì chuyển Phương án 2
+verify: build-ok (13.039 s) + ComposerVisualCheck 0 failures (1-line dx=-0.67 dy=-1.00; 3-line dx=-1.24 dy=1.00; carets=1)
+ngoài-repo: none
+
+## antigravity · 2026-11-30T20:35+07:00 · task: fix-pending-group-showing-as-joined
+status: in-progress
+doing: Sửa lỗi tài khoản đang PENDING bị hiện trong MY GROUPS (SidebarController) và danh sách Members (GroupRepo.getGroupMembersDetailed)
+files: src/main/java/edu/vku/lancord/client/ui/v2/shell/sidebar/SidebarController.java, src/main/java/edu/vku/lancord/server/db/GroupRepo.java
+next: 1) Sửa điều kiện lọc ở SidebarController + SQL ở GroupRepo 2) Build & verify
+verify: chưa chạy
+ngoài-repo: none
+
+## antigravity · 2026-11-30T20:36+07:00 · task: fix-pending-group-showing-as-joined
+status: done
+doing: Sửa lỗi tài khoản đang PENDING bị hiện trong MY GROUPS (SidebarController) và danh sách Members (GroupRepo.getGroupMembersDetailed)
+files: src/main/java/edu/vku/lancord/client/ui/v2/shell/sidebar/SidebarController.java, src/main/java/edu/vku/lancord/server/db/GroupRepo.java
+next: 1) Người dùng khởi động lại Server + Client để kiểm tra thực tế
+verify: build-ok (12.232 s) + codegraph sync ok
+ngoài-repo: none
+
+## antigravity · 2026-11-30T20:50+07:00 · task: harden-notification-routing-and-server-auth
+status: in-progress
+doing: Sửa điều hướng thông báo reject/kick sang Discover Groups và gia cố phân quyền server ở GroupHandler + ClientHandler theo security-review
+files: src/main/java/edu/vku/lancord/client/ui/v2/pages/notifications/NotificationsController.java, src/main/java/edu/vku/lancord/server/core/GroupHandler.java, src/main/java/edu/vku/lancord/server/core/ClientHandler.java
+next: 1) Sửa NotificationsController 2) Gia cố GroupHandler 3) Gia cố ClientHandler 4) Build & CodeGraph sync
+verify: chưa chạy
+ngoài-repo: none
+
+## antigravity · 2026-11-30T20:56+07:00 · task: harden-notification-routing-and-server-auth
+status: done
+doing: Sửa điều hướng thông báo reject/kick sang Discover Groups và gia cố phân quyền server ở GroupHandler + ClientHandler theo security-review
+files: src/main/java/edu/vku/lancord/client/ui/v2/pages/notifications/NotificationsController.java, src/main/java/edu/vku/lancord/server/core/GroupHandler.java, src/main/java/edu/vku/lancord/server/core/ClientHandler.java
+next: 1) Người dùng khởi động lại Server + 2 Client để test tay luồng reject/kick notification và chặn quyền ở server
+verify: build-ok (12.399 s) + codegraph sync ok (3 files)
+ngoài-repo: none
+
+## antigravity · 2026-11-30T21:12+07:00 · task: goal-full-auth-logic-audit-and-fix
+status: in-progress
+doing: Rà soát toàn diện với nhiều agent cho logic chuyển trạng thái, phân quyền server (handlers + repos) và đồng bộ UI client (bao gồm lỗi cancel/re-request sau khi đã được duyệt vào group)
+files: server/core/*.java, server/db/*.java, client/ui/v2/**/*.java
+next: 1) Chạy 3 research subagent rà soát song song 2) Tổng hợp plan 3) Sửa lỗi 4) Build & re-audit
+verify: chưa chạy
+ngoài-repo: none
+
+
+## antigravity · 2026-11-30T21:58+07:00 · task: goal-full-auth-logic-audit-and-fix
+status: done
+doing: Hoàn thành `/goal` rà soát đa agent 3 tầng (DB, Server Core, Client UI v2), sửa lỗi cancel/re-request sau khi đã vào group và toàn bộ lỗ hổng phân quyền, race condition, state sync, rò rỉ listener; kiểm chứng lại vòng 2 và chạy pass toàn bộ self-checks.
+files: GroupRepo.java, FriendRepo.java, VerificationRepo.java, ConversationReadRepo.java, ProfileRepo.java, UserRepo.java, ChannelRepo.java, ServerManager.java, GroupHandler.java, FriendHandler.java, ConversationHandler.java, AccountHandler.java, ClientHandler.java, ServerLogicSelfCheck.java, DirectoryApi.java, NetworkBackend.java, BackendMessageRouter.java, DelayedActionButton.java, GroupCard.java, DiscoverGroupsController.java, SearchResultsController.java, FriendsController.java, AddFriendDialogController.java, GroupManageController.java, GroupPageController.java, RoomPageController.java, SidebarController.java, WelcomeController.java, CreateRoomDialogController.java, SettingsController.java, AppBootstrap.java, AppShellController.java, ConnectionManager.java, ViewRouter.java, SecurityAndLogicSelfCheck.java
+next: 1) Người dùng khởi động lại Server + 2 Client + MySQL để nghiệm thu trực tiếp các luồng LAN đa client và gọi/upload thực tế.
+verify: `.\mvnw.cmd clean package` = BUILD SUCCESS (12.025 s, 176 source files); `ServerLogicSelfCheck` = 18/18 PASS (0 failures); `SecurityAndLogicSelfCheck` = 16/16 PASS (0 failures); `ComposerVisualCheck` = 4/4 PASS-CHECK (0 failures); `codegraph sync` = Synced 13 changed files (866 nodes, 2.8s).
+ngoài-repo: none

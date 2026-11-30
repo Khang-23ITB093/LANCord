@@ -1,16 +1,19 @@
 package edu.vku.lancord.client.ui.v2.pages.groups;
 
+import edu.vku.lancord.client.ui.v2.api.EventSubscription;
 import edu.vku.lancord.client.ui.v2.app.BackendProvider;
 import edu.vku.lancord.client.ui.v2.components.EmptyState;
 import edu.vku.lancord.client.ui.v2.components.GroupCard;
 import edu.vku.lancord.client.ui.v2.components.SearchField;
 import edu.vku.lancord.client.ui.v2.router.Disposable;
+import edu.vku.lancord.client.ui.v2.router.Resumable;
 import edu.vku.lancord.client.ui.v2.router.Route;
 import edu.vku.lancord.client.ui.v2.router.ViewRouter;
 import edu.vku.lancord.client.ui.v2.state.AppState;
 import edu.vku.lancord.common.model.GroupSummary;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
@@ -24,7 +27,7 @@ import java.util.ResourceBundle;
 /**
  * Khám phá group: gọi {@code DirectoryApi.searchGroups} theo từ khoá + filter policy.
  */
-public class DiscoverGroupsController implements Initializable, Disposable {
+public class DiscoverGroupsController implements Initializable, Disposable, Resumable {
 
     @FXML private Button createGroupBtn;
     @FXML private SearchField searchField;
@@ -36,6 +39,7 @@ public class DiscoverGroupsController implements Initializable, Disposable {
     @FXML private EmptyState emptyState;
 
     private final List<GroupSummary> groups = new ArrayList<>();
+    private EventSubscription membershipSub;
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -49,6 +53,19 @@ public class DiscoverGroupsController implements Initializable, Disposable {
         searchField.onSubmit(q -> loadGroups());
         policyGroup.selectedToggleProperty().addListener((obs, oldVal, newVal) -> renderGroups());
 
+        subscribeMembership();
+        loadGroups();
+    }
+
+    private void subscribeMembership() {
+        if (membershipSub == null) {
+            membershipSub = BackendProvider.backend().onGroupMembershipChanged(this::loadGroups);
+        }
+    }
+
+    @Override
+    public void onResume() {
+        subscribeMembership();
         loadGroups();
     }
 
@@ -62,6 +79,7 @@ public class DiscoverGroupsController implements Initializable, Disposable {
     }
 
     private void renderGroups() {
+        stopCardTimers();
         cardsGrid.getChildren().clear();
         boolean openOnly = chipOpen.isSelected();
         boolean approvalOnly = chipApproval.isSelected();
@@ -104,8 +122,23 @@ public class DiscoverGroupsController implements Initializable, Disposable {
         });
     }
 
+    private void stopCardTimers() {
+        if (cardsGrid == null) {
+            return;
+        }
+        for (Node child : cardsGrid.getChildren()) {
+            if (child instanceof GroupCard gc) {
+                gc.stopPendingTimer();
+            }
+        }
+    }
+
     @Override
     public void onDispose() {
-        // Không giữ subscription nào.
+        stopCardTimers();
+        if (membershipSub != null) {
+            membershipSub.close();
+            membershipSub = null;
+        }
     }
 }

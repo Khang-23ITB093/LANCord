@@ -83,15 +83,14 @@ public final class ConnectionManager {
 
     public static void close() {
         if (connection != null) {
+            connection.setOnDisconnected(null);
             connection.close();
             connection = null;
         }
+        NetworkBackend.getInstance().clearSessionState();
+        AvatarRegistry.clearSession();
         BackendProvider.uninstall();
-        AppState.getInstance().setDisconnected(false);
-        AppState.getInstance().setBannerMessage(null);
-        AppState.getInstance().setCurrentUser(null);
-        AppState.getInstance().getConversations().clear();
-        AppState.getInstance().setTotalUnread(0);
+        AppState.getInstance().resetSession();
     }
 
     private static void runOnFx(Runnable r) {

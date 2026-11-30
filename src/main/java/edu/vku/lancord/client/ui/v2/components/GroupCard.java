@@ -56,6 +56,7 @@ public class GroupCard extends VBox {
     }
 
     private void updateActionState(String membership, Runnable onOpenGroup) {
+        DelayedActionButton.stopIfRunning(actionBtn);
         String m = membership != null ? membership.toUpperCase() : "NONE";
         actionBtn.getStyleClass().removeAll("btn-primary", "btn-secondary", "btn-outline");
 
@@ -66,28 +67,55 @@ public class GroupCard extends VBox {
             actionBtn.setOnAction(e -> {
                 if (onOpenGroup != null) onOpenGroup.run();
             });
-        } else if ("PENDING".equals(m) || "REQUESTED".equals(m)) {
-            actionBtn.setText("Pending");
+        } else if ("BANNED".equals(m)) {
+            actionBtn.setText("Banned");
             actionBtn.getStyleClass().add("btn-secondary");
             actionBtn.setDisable(true);
+        } else if ("PENDING".equals(m) || "REQUESTED".equals(m)) {
+            actionBtn.setText("Cancel request");
+            actionBtn.getStyleClass().add("btn-outline");
+            actionBtn.setDisable(false);
+            actionBtn.setOnAction(e -> performCancelJoin(onOpenGroup));
         } else {
             String policy = group.getJoinPolicy() != null ? group.getJoinPolicy().toUpperCase() : "OPEN";
             if ("OPEN".equals(policy)) {
                 actionBtn.setText("Join");
                 actionBtn.getStyleClass().add("btn-primary");
                 actionBtn.setDisable(false);
-                actionBtn.setOnAction(e -> performJoin(onOpenGroup));
+                actionBtn.setOnAction(e -> DelayedActionButton.trigger(actionBtn, 3, () -> performJoin(onOpenGroup)));
             } else if ("APPROVAL".equals(policy)) {
                 actionBtn.setText("Request");
                 actionBtn.getStyleClass().add("btn-primary");
                 actionBtn.setDisable(false);
-                actionBtn.setOnAction(e -> performJoin(onOpenGroup));
+                actionBtn.setOnAction(e -> DelayedActionButton.trigger(actionBtn, 3, () -> performJoin(onOpenGroup)));
             } else {
                 actionBtn.setText("Private");
                 actionBtn.getStyleClass().add("btn-secondary");
                 actionBtn.setDisable(true);
             }
         }
+    }
+
+    private void performCancelJoin(Runnable onOpenGroup) {
+        if (group == null || !edu.vku.lancord.client.ui.v2.app.BackendProvider.isReady()) {
+            return;
+        }
+        actionBtn.setDisable(true);
+        edu.vku.lancord.client.ui.v2.app.BackendProvider.directory().cancelGroupJoinStatus(group.getId(), status -> {
+            actionBtn.setDisable(false);
+            if ("JOINED".equalsIgnoreCase(status)) {
+                group.setMembership("MEMBER");
+                ToastLayer.show(Toast.Kind.INFO, "Group", "You are already a member of " + group.getName());
+                updateActionState("MEMBER", onOpenGroup);
+            } else if (status != null && status.startsWith("ERROR")) {
+                ToastLayer.show(Toast.Kind.ERROR, "Group request", status.replaceFirst("^ERROR:", ""));
+                updateActionState(group.getMembership(), onOpenGroup);
+            } else {
+                group.setMembership("NONE");
+                ToastLayer.show(Toast.Kind.INFO, "Group request", "Cancelled join request for " + group.getName());
+                updateActionState("NONE", onOpenGroup);
+            }
+        });
     }
 
     private void performJoin(Runnable onOpenGroup) {
@@ -98,10 +126,15 @@ public class GroupCard extends VBox {
         edu.vku.lancord.client.ui.v2.app.BackendProvider.directory().joinGroup(group.getId(), status -> {
             actionBtn.setDisable(false);
             if ("JOINED".equalsIgnoreCase(status)) {
+                boolean wasJoined = "MEMBER".equalsIgnoreCase(group.getMembership())
+                        || "OWNER".equalsIgnoreCase(group.getMembership())
+                        || "ADMIN".equalsIgnoreCase(group.getMembership());
                 group.setMembership("MEMBER");
-                group.setMemberCount(group.getMemberCount() + 1);
-                statsLabel.setText(group.getMemberCount() + " members"
-                        + (group.getRoomCount() > 0 ? " · " + group.getRoomCount() + " rooms" : ""));
+                if (!wasJoined) {
+                    group.setMemberCount(group.getMemberCount() + 1);
+                    statsLabel.setText(group.getMemberCount() + " members"
+                            + (group.getRoomCount() > 0 ? " · " + group.getRoomCount() + " rooms" : ""));
+                }
                 ToastLayer.show(Toast.Kind.SUCCESS, "Joined Group", "You joined " + group.getName());
                 updateActionState("MEMBER", onOpenGroup);
             } else if ("PENDING".equalsIgnoreCase(status)) {
@@ -109,9 +142,15 @@ public class GroupCard extends VBox {
                 ToastLayer.show(Toast.Kind.INFO, "Request Sent", "Requested to join " + group.getName());
                 updateActionState("PENDING", onOpenGroup);
             } else {
-                ToastLayer.show(Toast.Kind.ERROR, "Group", "Cannot join group: " + status);
+                String msg = status != null ? status.replaceFirst("^ERROR:", "") : "Cannot join group";
+                ToastLayer.show(Toast.Kind.ERROR, "Group", msg);
+                updateActionState(group.getMembership(), onOpenGroup);
             }
         });
+    }
+
+    public void stopPendingTimer() {
+        DelayedActionButton.stopIfRunning(actionBtn);
     }
 
     public GroupSummary getGroup() {

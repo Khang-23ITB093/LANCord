@@ -1,7 +1,9 @@
 package edu.vku.lancord.client.ui.v2.shell;
 
 import edu.vku.lancord.client.ui.v2.api.CallInvite;
+import edu.vku.lancord.client.ui.v2.app.BackendProvider;
 import edu.vku.lancord.client.ui.v2.components.Icon;
+import edu.vku.lancord.common.model.GroupSummary;
 import edu.vku.lancord.client.ui.v2.components.Toast;
 import edu.vku.lancord.client.ui.v2.components.ToastLayer;
 import edu.vku.lancord.client.ui.v2.media.MediaEngine;
@@ -49,6 +51,7 @@ public class AppShellController implements Initializable, Disposable {
 
     private ViewRouter router;
     private Object activeOverlayController;
+    private javafx.beans.value.ChangeListener<String> bannerMessageListener;
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -64,14 +67,15 @@ public class AppShellController implements Initializable, Disposable {
 
         infoIconHost.getChildren().setAll(Icon.of("bell", 16.0, Color.web("#0068FF")));
 
-        AppState.getInstance().bannerMessageProperty().addListener((obs, oldVal, newVal) -> {
+        bannerMessageListener = (obs, oldVal, newVal) -> {
             boolean show = newVal != null && !newVal.trim().isEmpty();
             messageBanner.setVisible(show);
             messageBanner.setManaged(show);
             if (show) {
                 messageBannerLabel.setText(newVal);
             }
-        });
+        };
+        AppState.getInstance().bannerMessageProperty().addListener(bannerMessageListener);
         messageBanner.setOnMouseClicked(e -> {
             String msg = AppState.getInstance().getBannerMessage();
             if (msg != null && msg.startsWith(ACTIVE_CALL_BANNER_PREFIX) && MediaEngine.get().isInCallOrCalling()) {
@@ -107,6 +111,36 @@ public class AppShellController implements Initializable, Disposable {
         });
 
         router.navigate(Route.WELCOME, null);
+        preloadInitialBadges();
+    }
+
+    private void preloadInitialBadges() {
+        if (!BackendProvider.isReady()) {
+            return;
+        }
+        BackendProvider.directory().listFriendRequests(reqs -> {
+            // BackendMessageRouter đã tự cập nhật AppState.pendingFriendRequestCount và sets.
+        });
+        BackendProvider.directory().searchGroups("", false, groups -> {
+            java.util.List<Integer> managedGroupIds = new java.util.ArrayList<>();
+            for (GroupSummary g : groups) {
+                if ("OWNER".equalsIgnoreCase(g.getMembership()) || "ADMIN".equalsIgnoreCase(g.getMembership())) {
+                    managedGroupIds.add(g.getId());
+                }
+            }
+            countGroupJoinRequestsSequentially(managedGroupIds, 0, 0);
+        });
+    }
+
+    private void countGroupJoinRequestsSequentially(java.util.List<Integer> groupIds, int index, int acc) {
+        if (index >= groupIds.size()) {
+            AppState.getInstance().setPendingGroupJoinRequestCount(acc);
+            return;
+        }
+        BackendProvider.groupAdmin().listJoinRequests(groupIds.get(index), list -> {
+            int nextAcc = acc + (list == null ? 0 : list.size());
+            countGroupJoinRequestsSequentially(groupIds, index + 1, nextAcc);
+        });
     }
 
     public ViewRouter getRouter() {
@@ -208,7 +242,8 @@ public class AppShellController implements Initializable, Disposable {
         if (activeOverlayController instanceof Disposable d) {
             try {
                 d.onDispose();
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                System.err.println("[AppShell] Lỗi đóng overlay: " + e.getMessage());
             }
         }
         activeOverlayController = null;
@@ -232,8 +267,21 @@ public class AppShellController implements Initializable, Disposable {
 
     @Override
     public void onDispose() {
+        if (bannerMessageListener != null) {
+            AppState.getInstance().bannerMessageProperty().removeListener(bannerMessageListener);
+            bannerMessageListener = null;
+        }
+        if (router != null) {
+            router.disposeCurrent();
+        }
+        if (sidebarController != null) {
+            sidebarController.onDispose();
+        }
         disposeActiveOverlay();
         MediaEngine media = MediaEngine.get();
+        if (media.isInCallOrCalling()) {
+            media.end();
+        }
         media.setIncomingCallHandler(null);
         media.setShowCallWindowHandler(null);
         media.setHideCallWindowHandler(null);

@@ -66,6 +66,10 @@ public class CreateRoomDialogController implements Initializable, Disposable {
             ToastLayer.show(Toast.Kind.ERROR, "Channel", "Open a group first");
             return;
         }
+        if (!"OWNER".equalsIgnoreCase(group.getMembership())) {
+            ToastLayer.show(Toast.Kind.ERROR, "Channel", "Only group owner can create channels or rooms");
+            return;
+        }
 
         String name = roomNameField.getText() != null ? roomNameField.getText().trim() : "";
         if (name.isEmpty() || name.length() > 40) {

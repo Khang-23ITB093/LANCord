@@ -60,6 +60,7 @@ public class SettingsController implements Initializable, Disposable, Resumable 
     @FXML private Button saveProfileBtn;
 
     @FXML private Label securityEmailLabel;
+    @FXML private Chip securityEmailChip;
     @FXML private Button changeEmailBtn;
     @FXML private Button changePasswordBtn;
     @FXML private Button sendResetBtn;
@@ -115,6 +116,12 @@ public class SettingsController implements Initializable, Disposable, Resumable 
         usernameField.setText(user.getUsername());
         profileEmailLabel.setText("No email linked");
         securityEmailLabel.setText("No email linked");
+        profileEmailChip.setText("Missing");
+        profileEmailChip.setVariant(Chip.Variant.NEUTRAL);
+        if (securityEmailChip != null) {
+            securityEmailChip.setText("Missing");
+            securityEmailChip.setVariant(Chip.Variant.NEUTRAL);
+        }
         if (user instanceof ProfileView profile) {
             applyEmail(profile);
         }
@@ -125,15 +132,23 @@ public class SettingsController implements Initializable, Disposable, Resumable 
         String email = hasEmail ? profile.getEmail() : "No email linked";
         profileEmailLabel.setText(email);
         securityEmailLabel.setText(email);
+        String chipText;
+        Chip.Variant chipVariant;
         if (hasEmail && profile.isEmailVerified()) {
-            profileEmailChip.setText("Verified");
-            profileEmailChip.setVariant(Chip.Variant.SUCCESS);
+            chipText = "Verified";
+            chipVariant = Chip.Variant.SUCCESS;
         } else if (hasEmail) {
-            profileEmailChip.setText("Not verified");
-            profileEmailChip.setVariant(Chip.Variant.PENDING);
+            chipText = "Not verified";
+            chipVariant = Chip.Variant.PENDING;
         } else {
-            profileEmailChip.setText("Missing");
-            profileEmailChip.setVariant(Chip.Variant.NEUTRAL);
+            chipText = "Missing";
+            chipVariant = Chip.Variant.NEUTRAL;
+        }
+        profileEmailChip.setText(chipText);
+        profileEmailChip.setVariant(chipVariant);
+        if (securityEmailChip != null) {
+            securityEmailChip.setText(chipText);
+            securityEmailChip.setVariant(chipVariant);
         }
     }
 
@@ -203,20 +218,29 @@ public class SettingsController implements Initializable, Disposable, Resumable 
             edu.vku.lancord.client.ui.v2.app.AvatarCache.put(displayName, local);
 
             int myId = me == null ? 0 : me.getId();
+            changePhotoBtn.setDisable(true);
             BackendProvider.file().upload(local.toFile(), "DM", myId,
                     meta -> {
                         edu.vku.lancord.client.ui.v2.app.AvatarRegistry.seedLocalFile(
                                 myId, displayName, "avatar-file:" + meta.getId(), local);
                         BackendProvider.backend().setAvatarFile(meta.getId(),
                                 profile -> {
+                                    changePhotoBtn.setDisable(false);
                                     edu.vku.lancord.client.ui.v2.app.AvatarCache.put(displayName, local);
                                     avatarBig.setUser(myId, displayName, profile.getAvatarPath());
                                     ToastLayer.show(Toast.Kind.SUCCESS, "Avatar", "Avatar updated");
                                 },
-                                err -> ToastLayer.show(Toast.Kind.ERROR, "Avatar", err));
+                                err -> {
+                                    changePhotoBtn.setDisable(false);
+                                    ToastLayer.show(Toast.Kind.ERROR, "Avatar", err);
+                                });
                     },
-                    err -> ToastLayer.show(Toast.Kind.ERROR, "Avatar", err));
+                    err -> {
+                        changePhotoBtn.setDisable(false);
+                        ToastLayer.show(Toast.Kind.ERROR, "Avatar", err);
+                    });
         } catch (Exception e) {
+            changePhotoBtn.setDisable(false);
             ToastLayer.show(Toast.Kind.ERROR, "Avatar", "Cannot read image: " + e.getMessage());
         }
     }
@@ -226,9 +250,16 @@ public class SettingsController implements Initializable, Disposable, Resumable 
         if (user == null) {
             return;
         }
+        sendResetBtn.setDisable(true);
         BackendProvider.session().requestPasswordReset(user.getUsername(),
-                masked -> ToastLayer.show(Toast.Kind.INFO, "Password recovery", "Code sent to " + masked),
-                err -> ToastLayer.show(Toast.Kind.ERROR, "Password recovery", err));
+                masked -> {
+                    sendResetBtn.setDisable(false);
+                    ToastLayer.show(Toast.Kind.INFO, "Password recovery", "Code sent to " + masked);
+                },
+                err -> {
+                    sendResetBtn.setDisable(false);
+                    ToastLayer.show(Toast.Kind.ERROR, "Password recovery", err);
+                });
     }
 
     private void confirmSignOut() {

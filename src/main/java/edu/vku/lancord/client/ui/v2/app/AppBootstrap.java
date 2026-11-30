@@ -1,6 +1,7 @@
 package edu.vku.lancord.client.ui.v2.app;
 
 import atlantafx.base.theme.PrimerLight;
+import edu.vku.lancord.client.ui.v2.router.Disposable;
 import edu.vku.lancord.client.ui.v2.router.Route;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
@@ -25,6 +26,7 @@ public final class AppBootstrap {
 
     private static Stage stage;
     private static Scene scene;
+    private static Object rootController;
 
     private AppBootstrap() {
     }
@@ -39,7 +41,10 @@ public final class AppBootstrap {
         primaryStage.setMinWidth(1000);
         primaryStage.setMinHeight(640);
         primaryStage.setScene(scene);
-        primaryStage.setOnCloseRequest(event -> ConnectionManager.close());
+        primaryStage.setOnCloseRequest(event -> {
+            disposeRootController();
+            ConnectionManager.close();
+        });
 
         showAuth();
         primaryStage.show();
@@ -57,8 +62,20 @@ public final class AppBootstrap {
 
     /** Đăng xuất: đóng socket, xoá state, về màn đăng nhập. */
     public static void signOut() {
+        disposeRootController();
         ConnectionManager.close();
         showAuth();
+    }
+
+    private static void disposeRootController() {
+        if (rootController instanceof Disposable d) {
+            try {
+                d.onDispose();
+            } catch (Exception e) {
+                System.err.println("[AppBootstrap] Lỗi giải phóng controller: " + e.getMessage());
+            }
+        }
+        rootController = null;
     }
 
     private static void setRoot(Route route, String title) {
@@ -70,7 +87,10 @@ public final class AppBootstrap {
             throw new IllegalStateException("Không tìm thấy FXML: " + route.fxmlPath);
         }
         try {
-            Parent root = new FXMLLoader(url).load();
+            disposeRootController();
+            FXMLLoader loader = new FXMLLoader(url);
+            Parent root = loader.load();
+            rootController = loader.getController();
             scene.setRoot(root);
             stage.setTitle(title);
         } catch (IOException e) {

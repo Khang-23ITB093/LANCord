@@ -48,10 +48,16 @@ public class NotificationRow extends HBox {
         if ("MESSAGE".equals(kind)) {
             iconName = "chat";
             iconColor = Color.web("#0068FF");
+        } else if ("FILE".equals(kind)) {
+            iconName = "paperclip";
+            iconColor = Color.web("#0068FF");
+        } else if ("REACTION".equals(kind)) {
+            iconName = "heart";
+            iconColor = Color.web("#EC4899");
         } else if ("FRIEND_REQUEST".equals(kind)) {
             iconName = "user-plus";
             iconColor = Color.web("#18A957");
-        } else if ("JOIN_REQUEST".equals(kind) || "JOIN_DECISION".equals(kind)) {
+        } else if ("JOIN_REQUEST".equals(kind) || "JOIN_DECISION".equals(kind) || "GROUP_INVITE".equals(kind)) {
             iconName = "groups";
             iconColor = Color.web("#F5325B");
         }

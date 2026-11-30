@@ -67,6 +67,10 @@ public class SidebarController implements Initializable, Disposable {
 
     private ConversationRow selectedRow;
     private GroupDetail activeGroup;
+    private javafx.beans.value.ChangeListener<User> userListener;
+    private javafx.beans.value.ChangeListener<NavSection> sectionListener;
+    private javafx.beans.value.ChangeListener<GroupDetail> groupListener;
+    private javafx.beans.value.ChangeListener<Boolean> disconnectListener;
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -80,12 +84,12 @@ public class SidebarController implements Initializable, Disposable {
         footerAvatar.setOnline(true);
 
         AppState state = AppState.getInstance();
-        state.currentUserProperty().addListener((o, ov, nv) -> renderFooter(nv));
-        state.currentSectionProperty().addListener((o, ov, nv) -> {
+        userListener = (o, ov, nv) -> renderFooter(nv);
+        sectionListener = (o, ov, nv) -> {
             activeGroup = null;
             updateVariant(nv);
-        });
-        state.selectedGroupProperty().addListener((o, ov, nv) -> {
+        };
+        groupListener = (o, ov, nv) -> {
             if (nv != null && AppState.getInstance().getCurrentSection() == NavSection.GROUPS) {
                 activeGroup = nv;
                 updateVariant(NavSection.GROUPS);
@@ -93,8 +97,12 @@ public class SidebarController implements Initializable, Disposable {
                 activeGroup = null;
                 updateVariant(AppState.getInstance().getCurrentSection());
             }
-        });
-        state.disconnectedProperty().addListener((o, ov, dc) -> renderFooter(state.getCurrentUser()));
+        };
+        disconnectListener = (o, ov, dc) -> renderFooter(state.getCurrentUser());
+        state.currentUserProperty().addListener(userListener);
+        state.currentSectionProperty().addListener(sectionListener);
+        state.selectedGroupProperty().addListener(groupListener);
+        state.disconnectedProperty().addListener(disconnectListener);
 
         filterGroup.selectedToggleProperty().addListener((o, ov, nv) -> refreshContent());
         sidebarSearch.textProperty().addListener((o, ov, nv) -> refreshContent());
@@ -138,7 +146,23 @@ public class SidebarController implements Initializable, Disposable {
             refreshContent();
         }));
         subscriptions.add(BackendProvider.directory().onFriendRequest(request -> {
-            friendRequests.add(request);
+            boolean exists = friendRequests.stream().anyMatch(r -> r.getFromUserId() == request.getFromUserId());
+            if (!exists) {
+                friendRequests.add(request);
+            }
+            if (AppState.getInstance().getCurrentSection() == NavSection.FRIENDS) {
+                refreshContent();
+            }
+        }));
+        subscriptions.add(BackendProvider.backend().onFriendListUpdated((newFriends, newRequests) -> {
+            if (newFriends != null) {
+                friends.clear();
+                friends.addAll(newFriends);
+            }
+            if (newRequests != null) {
+                friendRequests.clear();
+                friendRequests.addAll(newRequests);
+            }
             if (AppState.getInstance().getCurrentSection() == NavSection.FRIENDS) {
                 refreshContent();
             }
@@ -162,12 +186,25 @@ public class SidebarController implements Initializable, Disposable {
         }
         NavSection section = AppState.getInstance().getCurrentSection();
         if (activeGroup != null) {
-            router.push(Route.CREATE_ROOM, null);
+            if (isGroupOwner(activeGroup)) {
+                router.push(Route.CREATE_ROOM, null);
+            }
         } else if (section == NavSection.FRIENDS) {
             router.push(Route.ADD_FRIEND, null);
         } else if (section == NavSection.GROUPS) {
             router.push(Route.CREATE_GROUP, null);
         }
+    }
+
+    private boolean isGroupOwner(GroupDetail group) {
+        if (group == null) {
+            return false;
+        }
+        if ("OWNER".equalsIgnoreCase(group.getMembership())) {
+            return true;
+        }
+        User me = AppState.getInstance().getCurrentUser();
+        return me != null && group.getOwnerId() > 0 && group.getOwnerId() == me.getId();
     }
 
     private void renderFooter(User user) {
@@ -196,8 +233,9 @@ public class SidebarController implements Initializable, Disposable {
         boolean groups = (section == NavSection.GROUPS && !groupChannels);
 
         sidebarTitle.setText(groupChannels ? activeGroup.getName() + " ▾" : section.label);
-        quickActionBtn.setVisible(!profile);
-        quickActionBtn.setManaged(!profile);
+        boolean showQuickBtn = !profile && (!groupChannels || isGroupOwner(activeGroup));
+        quickActionBtn.setVisible(showQuickBtn);
+        quickActionBtn.setManaged(showQuickBtn);
         sidebarSearch.setVisible(!profile && !groupChannels);
         sidebarSearch.setManaged(!profile && !groupChannels);
         filterChipsBox.setVisible(chats || friendsSection);
@@ -245,7 +283,10 @@ public class SidebarController implements Initializable, Disposable {
         BackendProvider.directory().searchGroups("", false, groups -> {
             myGroups.clear();
             for (GroupSummary group : groups) {
-                if (group.getMembership() != null && !"NONE".equalsIgnoreCase(group.getMembership())) {
+                String m = group.getMembership();
+                if ("OWNER".equalsIgnoreCase(m)
+                        || "ADMIN".equalsIgnoreCase(m)
+                        || "MEMBER".equalsIgnoreCase(m)) {
                     myGroups.add(group);
                 }
             }
@@ -306,9 +347,25 @@ public class SidebarController implements Initializable, Disposable {
         AppState.getInstance().setSelectedConversation(item);
         AppState.getInstance().setSelectedChannel(null);
         ViewRouter router = ViewRouter.getMainRouter();
-        if (router != null) {
-            Route target = "DM".equalsIgnoreCase(item.getContextType()) ? Route.CHAT_DM : Route.CHAT_GROUP;
-            router.navigate(target, null);
+        if ("DM".equalsIgnoreCase(item.getContextType())) {
+            if (router != null) {
+                router.navigate(Route.CHAT_DM, null);
+            }
+            return;
+        }
+        GroupDetail currentGroup = AppState.getInstance().getSelectedGroup();
+        if (item.getGroupId() > 0 && (currentGroup == null || currentGroup.getId() != item.getGroupId())) {
+            AppState.getInstance().setSelectedGroup(null);
+            BackendProvider.directory().loadGroupDetail(item.getGroupId(), detail -> {
+                if (detail != null) {
+                    AppState.getInstance().setSelectedGroup(detail);
+                }
+                if (router != null) {
+                    router.navigate(Route.CHAT_GROUP, null);
+                }
+            });
+        } else if (router != null) {
+            router.navigate(Route.CHAT_GROUP, null);
         }
     }
 
@@ -408,11 +465,13 @@ public class SidebarController implements Initializable, Disposable {
             conversationList.getChildren().add(row);
         }
         addSectionHeader("COMMUNITY");
-        conversationList.getChildren().add(createMenuRow("plus", "Create Channel / Room", () -> {
-            if (ViewRouter.getMainRouter() != null) {
-                ViewRouter.getMainRouter().push(Route.CREATE_ROOM, null);
-            }
-        }));
+        if (isGroupOwner(group)) {
+            conversationList.getChildren().add(createMenuRow("plus", "Create Channel / Room", () -> {
+                if (ViewRouter.getMainRouter() != null) {
+                    ViewRouter.getMainRouter().push(Route.CREATE_ROOM, null);
+                }
+            }));
+        }
         conversationList.getChildren().add(createMenuRow("info", "Group Details", () -> {
             if (ViewRouter.getMainRouter() != null) {
                 ViewRouter.getMainRouter().push(Route.GROUP_MANAGE, null);
@@ -504,6 +563,23 @@ public class SidebarController implements Initializable, Disposable {
 
     @Override
     public void onDispose() {
+        AppState state = AppState.getInstance();
+        if (userListener != null) {
+            state.currentUserProperty().removeListener(userListener);
+            userListener = null;
+        }
+        if (sectionListener != null) {
+            state.currentSectionProperty().removeListener(sectionListener);
+            sectionListener = null;
+        }
+        if (groupListener != null) {
+            state.selectedGroupProperty().removeListener(groupListener);
+            groupListener = null;
+        }
+        if (disconnectListener != null) {
+            state.disconnectedProperty().removeListener(disconnectListener);
+            disconnectListener = null;
+        }
         for (EventSubscription subscription : subscriptions) {
             try {
                 subscription.close();

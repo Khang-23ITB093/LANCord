@@ -15,6 +15,7 @@ import edu.vku.lancord.client.ui.v2.components.SearchField;
 import edu.vku.lancord.client.ui.v2.components.Toast;
 import edu.vku.lancord.client.ui.v2.components.ToastLayer;
 import edu.vku.lancord.client.ui.v2.router.Disposable;
+import edu.vku.lancord.client.ui.v2.router.Resumable;
 import edu.vku.lancord.client.ui.v2.router.Route;
 import edu.vku.lancord.client.ui.v2.router.ViewRouter;
 import edu.vku.lancord.client.ui.v2.state.AppState;
@@ -53,7 +54,7 @@ import java.util.Set;
  * Quản trị group: overview, thành viên (mời/kick/rời nhóm), yêu cầu vào group (duyệt/từ chối),
  * channels & rooms (tạo mới + tham gia), cài đặt (lưu tên/mô tả/policy/public lên server).
  */
-public class GroupManageController implements Initializable, Disposable {
+public class GroupManageController implements Initializable, Disposable, Resumable {
 
     @FXML private IconButton backBtn;
     @FXML private Label headerTitle;
@@ -108,6 +109,8 @@ public class GroupManageController implements Initializable, Disposable {
     private final List<MemberItem> members = new ArrayList<>();
     private final List<JoinRequestItem> requests = new ArrayList<>();
     private EventSubscription channelListSub;
+    private EventSubscription joinRequestsSub;
+    private EventSubscription membershipSub;
     private GroupDetail activeGroup;
     private String myRole = "MEMBER";
 
@@ -140,13 +143,7 @@ public class GroupManageController implements Initializable, Disposable {
         deleteGroupBtn.setVisible(false);
         deleteGroupBtn.setManaged(false);
 
-        channelListSub = BackendProvider.backend().onChannelListUpdated((groupId, channels) -> {
-            if (activeGroup != null && activeGroup.getId() == groupId) {
-                activeGroup.setChannels(channels);
-                updateCounts();
-                renderRooms();
-            }
-        });
+        subscribeGroupEvents();
 
         GroupDetail group = AppState.getInstance().getSelectedGroup();
         if (group == null) {
@@ -154,6 +151,63 @@ public class GroupManageController implements Initializable, Disposable {
             return;
         }
         loadGroupData(group);
+    }
+
+    private void subscribeGroupEvents() {
+        if (channelListSub == null) {
+            channelListSub = BackendProvider.backend().onChannelListUpdated((groupId, channels) -> {
+                if (activeGroup != null && activeGroup.getId() == groupId) {
+                    activeGroup.setChannels(channels);
+                    updateCounts();
+                    renderRooms();
+                }
+            });
+        }
+        if (joinRequestsSub == null) {
+            joinRequestsSub = BackendProvider.backend().onJoinRequestsUpdated((groupId, list) -> {
+                if (activeGroup != null && activeGroup.getId() == groupId && canManage()) {
+                    requests.clear();
+                    if (list != null) {
+                        requests.addAll(list);
+                    }
+                    updateCounts();
+                    renderRequests();
+                }
+            });
+        }
+        if (membershipSub == null) {
+            membershipSub = BackendProvider.backend().onGroupMembershipChanged(() -> {
+                if (activeGroup == null) {
+                    return;
+                }
+                int gid = activeGroup.getId();
+                BackendProvider.directory().loadGroupDetail(gid, detail -> {
+                    if (detail == null || !isActiveRole(detail.getMembership())) {
+                        AppState.getInstance().setSelectedGroup(null);
+                        AppState.getInstance().setSelectedChannel(null);
+                        if (ViewRouter.getMainRouter() != null) {
+                            ViewRouter.getMainRouter().navigate(Route.GROUPS_DISCOVER, null);
+                        }
+                        return;
+                    }
+                    loadGroupData(detail);
+                });
+            });
+        }
+    }
+
+    @Override
+    public void onResume() {
+        subscribeGroupEvents();
+        if (activeGroup != null) {
+            loadGroupData(activeGroup);
+        }
+    }
+
+    private static boolean isActiveRole(String role) {
+        return "OWNER".equalsIgnoreCase(role)
+                || "ADMIN".equalsIgnoreCase(role)
+                || "MEMBER".equalsIgnoreCase(role);
     }
 
     public void loadGroupData(GroupDetail group) {
@@ -164,8 +218,11 @@ public class GroupManageController implements Initializable, Disposable {
         overviewAvatar.setUser(group.getName(), group.getAvatarPath());
         overviewDesc.setText(group.getDescription() == null || group.getDescription().isBlank()
                 ? "No description yet." : group.getDescription());
-        ownerName.setText(group.getOwnerName() == null ? "-" : group.getOwnerName());
-        ownerAvatar.setUser(group.getOwnerName(), null);
+        String ownerLabel = group.getOwnerName() == null ? "-" : group.getOwnerName();
+        ownerName.setText(ownerLabel);
+        edu.vku.lancord.client.ui.v2.app.AvatarRegistry.updateUser(
+                group.getOwnerId(), ownerLabel, group.getOwnerAvatarPath());
+        ownerAvatar.setUser(group.getOwnerId(), ownerLabel, group.getOwnerAvatarPath());
         settingsNameField.setText(group.getName());
         settingsDescField.setText(group.getDescription());
 
@@ -180,8 +237,19 @@ public class GroupManageController implements Initializable, Disposable {
         settingsDiscoverCheck.setSelected(group.isPublic());
 
         updatePolicyChip(policy);
+        if (group.getMembership() != null && isActiveRole(group.getMembership())) {
+            this.myRole = group.getMembership().toUpperCase();
+        } else {
+            this.myRole = "MEMBER";
+        }
+        applyPermissions();
         loadMembers();
-        loadRequests();
+        if (canManage()) {
+            loadRequests();
+        } else {
+            requests.clear();
+            updateCounts();
+        }
         renderRooms();
     }
 
@@ -192,16 +260,31 @@ public class GroupManageController implements Initializable, Disposable {
     private void loadMembers() {
         BackendProvider.directory().loadGroupMembers(activeGroup.getId(), list -> {
             members.clear();
-            members.addAll(list);
-            myRole = "MEMBER";
+            if (list != null) {
+                members.addAll(list);
+            }
+            String detectedRole = null;
             User me = AppState.getInstance().getCurrentUser();
             int myId = me == null ? -1 : me.getId();
             for (MemberItem member : members) {
                 if (member.getUserId() == myId && member.getRole() != null) {
-                    myRole = member.getRole();
+                    detectedRole = member.getRole();
+                    break;
                 }
             }
+            if (detectedRole == null && !members.isEmpty()) {
+                AppState.getInstance().setSelectedGroup(null);
+                AppState.getInstance().setSelectedChannel(null);
+                if (ViewRouter.getMainRouter() != null) {
+                    ViewRouter.getMainRouter().navigate(Route.GROUPS_DISCOVER, null);
+                }
+                return;
+            }
+            myRole = detectedRole != null ? detectedRole : myRole;
             applyPermissions();
+            if (canManage() && requests.isEmpty()) {
+                loadRequests();
+            }
             updateCounts();
             renderMembers();
         });
@@ -210,9 +293,23 @@ public class GroupManageController implements Initializable, Disposable {
     private void applyPermissions() {
         boolean manager = canManage();
         boolean isOwner = "OWNER".equalsIgnoreCase(myRole);
+        inviteBtn.setVisible(manager);
+        inviteBtn.setManaged(manager);
+        inviteBtn.setDisable(!manager);
+        tabRequests.setVisible(manager);
+        tabRequests.setManaged(manager);
+        tabRequests.setDisable(!manager);
+        if (!manager && tabRequests.isSelected()) {
+            tabOverview.setSelected(true);
+        }
+        if (requestsBadge != null && requestsBadge.getParent() != null) {
+            requestsBadge.setVisible(manager && requestsBadge.isVisible());
+        }
         leaveGroupBtn.setVisible(!isOwner);
         leaveGroupBtn.setManaged(!isOwner);
-        createRoomBtn.setDisable(!manager);
+        createRoomBtn.setVisible(isOwner);
+        createRoomBtn.setManaged(isOwner);
+        createRoomBtn.setDisable(!isOwner);
         saveSettingsBtn.setDisable(!manager);
         settingsNameField.setDisable(!manager);
         settingsDescField.setDisable(!manager);
@@ -223,6 +320,9 @@ public class GroupManageController implements Initializable, Disposable {
     }
 
     private void loadRequests() {
+        if (!canManage() || activeGroup == null) {
+            return;
+        }
         BackendProvider.groupAdmin().listJoinRequests(activeGroup.getId(), list -> {
             requests.clear();
             if (list != null) {
@@ -297,7 +397,11 @@ public class GroupManageController implements Initializable, Disposable {
             }
             MemberRow row = new MemberRow();
             boolean isSelf = member.getUserId() == myId;
-            row.setMember(member, isSelf, canManage() && !isSelf,
+            boolean isOwner = "OWNER".equalsIgnoreCase(myRole);
+            String mRole = member.getRole() == null ? "MEMBER" : member.getRole();
+            boolean canKickThis = !isSelf && (isOwner
+                    || (canManage() && !"OWNER".equalsIgnoreCase(mRole) && !"ADMIN".equalsIgnoreCase(mRole)));
+            row.setMember(member, isSelf, canKickThis,
                     () -> kick(member),
                     this::renderMembers);
             membersList.getChildren().add(row);
@@ -311,8 +415,10 @@ public class GroupManageController implements Initializable, Disposable {
             return;
         }
         BackendProvider.groupAdmin().kickMember(activeGroup.getId(), member.getUserId(), ok -> {
-            ToastLayer.show(Toast.Kind.SUCCESS, "Group", "Kicked " + member.getDisplayName());
-            loadMembers();
+            if (Boolean.TRUE.equals(ok)) {
+                ToastLayer.show(Toast.Kind.SUCCESS, "Group", "Kicked " + member.getDisplayName());
+                loadMembers();
+            }
         });
     }
 
@@ -369,6 +475,12 @@ public class GroupManageController implements Initializable, Disposable {
             return;
         }
         BackendProvider.directory().leaveGroup(activeGroup.getId(), ok -> {
+            int leftGroupId = activeGroup.getId();
+            var selConv = AppState.getInstance().getSelectedConversation();
+            if (selConv != null && "GROUP".equalsIgnoreCase(selConv.getContextType())
+                    && selConv.getGroupId() == leftGroupId) {
+                AppState.getInstance().setSelectedConversation(null);
+            }
             AppState.getInstance().setSelectedGroup(null);
             AppState.getInstance().setSelectedChannel(null);
             ToastLayer.show(Toast.Kind.INFO, "Group", "You left " + activeGroup.getName());
@@ -409,19 +521,31 @@ public class GroupManageController implements Initializable, Disposable {
 
             Button approve = new Button("Approve");
             approve.getStyleClass().addAll("btn-primary", "btn-sm");
-            approve.setOnAction(e -> decide(request, true));
-
             Button decline = new Button("Decline");
             decline.getStyleClass().addAll("btn-outline", "btn-sm");
-            decline.setOnAction(e -> decide(request, false));
+            approve.setOnAction(e -> {
+                approve.setDisable(true);
+                decline.setDisable(true);
+                decide(request, true, approve, decline);
+            });
+            decline.setOnAction(e -> {
+                approve.setDisable(true);
+                decline.setDisable(true);
+                decide(request, false, approve, decline);
+            });
 
             row.getChildren().addAll(avatar, info, spacer, approve, decline);
             requestsList.getChildren().add(row);
         }
     }
 
-    private void decide(JoinRequestItem request, boolean approve) {
+    private void decide(JoinRequestItem request, boolean approve, Button approveBtn, Button declineBtn) {
         BackendProvider.groupAdmin().decideJoinRequest(activeGroup.getId(), request.getUserId(), approve, ok -> {
+            if (!Boolean.TRUE.equals(ok)) {
+                approveBtn.setDisable(false);
+                declineBtn.setDisable(false);
+                return;
+            }
             requests.remove(request);
             ToastLayer.show(approve ? Toast.Kind.SUCCESS : Toast.Kind.INFO,
                     "Join request", (approve ? "Approved " : "Declined ") + request.getDisplayName());
@@ -479,13 +603,15 @@ public class GroupManageController implements Initializable, Disposable {
         }
         boolean isPublic = settingsDiscoverCheck.isSelected();
 
+        saveSettingsBtn.setDisable(true);
         BackendProvider.groupAdmin().updateGroupSettings(activeGroup.getId(), name, description,
                 policy, isPublic, detail -> {
+                    saveSettingsBtn.setDisable(!canManage());
                     if (detail != null) {
                         AppState.getInstance().setSelectedGroup(detail);
                         loadGroupData(detail);
+                        ToastLayer.show(Toast.Kind.SUCCESS, "Settings saved", "Group details updated");
                     }
-                    ToastLayer.show(Toast.Kind.SUCCESS, "Settings saved", "Group details updated");
                 });
     }
 
@@ -519,6 +645,14 @@ public class GroupManageController implements Initializable, Disposable {
         if (channelListSub != null) {
             channelListSub.close();
             channelListSub = null;
+        }
+        if (joinRequestsSub != null) {
+            joinRequestsSub.close();
+            joinRequestsSub = null;
+        }
+        if (membershipSub != null) {
+            membershipSub.close();
+            membershipSub = null;
         }
     }
 }

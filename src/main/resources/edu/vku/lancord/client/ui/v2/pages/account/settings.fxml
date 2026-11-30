@@ -85,8 +85,8 @@
                 <VBox spacing="10" style="-fx-background-color: -zc-surface-1; -fx-padding: 16; -fx-background-radius: 10;">
                     <Label text="EMAIL ADDRESS" styleClass="t-caption" style="-fx-font-weight: 700;" />
                     <HBox alignment="CENTER_LEFT" spacing="12">
-                        <Label fx:id="securityEmailLabel" text="khang@vku.udn.vn" styleClass="t-body" />
-                        <Chip text="Verified ✓" />
+                        <Label fx:id="securityEmailLabel" text="No email linked" styleClass="t-body" />
+                        <Chip fx:id="securityEmailChip" text="Missing" />
                         <Region HBox.hgrow="ALWAYS" />
                         <Button fx:id="changeEmailBtn" text="Change email" styleClass="btn-outline, btn-sm" />
                     </HBox>

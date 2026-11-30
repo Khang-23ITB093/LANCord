@@ -89,10 +89,27 @@ public class WelcomeController implements Initializable, Disposable {
             row.setConversation(item);
             row.setOnClick(() -> {
                 AppState.getInstance().setSelectedConversation(item);
-                if (edu.vku.lancord.client.ui.v2.router.ViewRouter.getMainRouter() != null) {
-                    edu.vku.lancord.client.ui.v2.router.Route target = "DM".equalsIgnoreCase(item.getContextType()) ?
-                        edu.vku.lancord.client.ui.v2.router.Route.CHAT_DM : edu.vku.lancord.client.ui.v2.router.Route.CHAT_GROUP;
-                    edu.vku.lancord.client.ui.v2.router.ViewRouter.getMainRouter().navigate(target, null);
+                AppState.getInstance().setSelectedChannel(null);
+                var router = edu.vku.lancord.client.ui.v2.router.ViewRouter.getMainRouter();
+                if ("DM".equalsIgnoreCase(item.getContextType())) {
+                    if (router != null) {
+                        router.navigate(edu.vku.lancord.client.ui.v2.router.Route.CHAT_DM, null);
+                    }
+                    return;
+                }
+                var currentGroup = AppState.getInstance().getSelectedGroup();
+                if (item.getGroupId() > 0 && (currentGroup == null || currentGroup.getId() != item.getGroupId())) {
+                    AppState.getInstance().setSelectedGroup(null);
+                    edu.vku.lancord.client.ui.v2.app.BackendProvider.directory().loadGroupDetail(item.getGroupId(), detail -> {
+                        if (detail != null) {
+                            AppState.getInstance().setSelectedGroup(detail);
+                        }
+                        if (router != null) {
+                            router.navigate(edu.vku.lancord.client.ui.v2.router.Route.CHAT_GROUP, null);
+                        }
+                    });
+                } else if (router != null) {
+                    router.navigate(edu.vku.lancord.client.ui.v2.router.Route.CHAT_GROUP, null);
                 }
             });
             recentList.getChildren().add(row);

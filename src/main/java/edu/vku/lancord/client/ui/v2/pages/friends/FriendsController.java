@@ -8,6 +8,7 @@ import edu.vku.lancord.client.ui.v2.components.FriendRow;
 import edu.vku.lancord.client.ui.v2.components.Toast;
 import edu.vku.lancord.client.ui.v2.components.ToastLayer;
 import edu.vku.lancord.client.ui.v2.router.Disposable;
+import edu.vku.lancord.client.ui.v2.router.Resumable;
 import edu.vku.lancord.client.ui.v2.router.Route;
 import edu.vku.lancord.client.ui.v2.router.ViewRouter;
 import edu.vku.lancord.client.ui.v2.state.AppState;
@@ -29,7 +30,7 @@ import java.util.ResourceBundle;
 /**
  * Danh sách bạn bè thật: tải từ server, nhận request đẩy, accept/decline gọi API.
  */
-public class FriendsController implements Initializable, Disposable {
+public class FriendsController implements Initializable, Disposable, Resumable {
 
     @FXML private Button addFriendBtn;
     @FXML private ToggleGroup tabsGroup;
@@ -43,6 +44,7 @@ public class FriendsController implements Initializable, Disposable {
     private final List<FriendItem> friends = new ArrayList<>();
     private final List<FriendRequestItem> requests = new ArrayList<>();
     private EventSubscription friendRequestSubscription;
+    private EventSubscription friendListSubscription;
     private EventSubscription onlineUsersSubscription;
 
     @Override
@@ -54,19 +56,48 @@ public class FriendsController implements Initializable, Disposable {
         });
         tabsGroup.selectedToggleProperty().addListener((obs, oldVal, newVal) -> refreshList());
 
-        friendRequestSubscription = BackendProvider.directory().onFriendRequest(request -> {
-            requests.add(request);
-            refreshList();
-        });
-        onlineUsersSubscription = BackendProvider.directory().onOnlineUsersUpdate(online -> {
-            for (FriendItem friend : friends) {
-                friend.setOnline(online.contains(friend.getUserId()));
-                friend.setAvatarPath(edu.vku.lancord.client.ui.v2.app.AvatarRegistry.resolveAvatarPath(
-                        friend.getUserId(), friend.getAvatarPath()));
-            }
-            refreshList();
-        });
+        subscribeUpdates();
+        loadFriends();
+    }
 
+    private void subscribeUpdates() {
+        if (friendRequestSubscription == null) {
+            friendRequestSubscription = BackendProvider.directory().onFriendRequest(request -> {
+                boolean exists = requests.stream().anyMatch(r -> r.getFromUserId() == request.getFromUserId());
+                if (!exists) {
+                    requests.add(request);
+                }
+                refreshList();
+            });
+        }
+        if (friendListSubscription == null) {
+            friendListSubscription = BackendProvider.backend().onFriendListUpdated((newFriends, newRequests) -> {
+                if (newFriends != null) {
+                    friends.clear();
+                    friends.addAll(newFriends);
+                }
+                if (newRequests != null) {
+                    requests.clear();
+                    requests.addAll(newRequests);
+                }
+                refreshList();
+            });
+        }
+        if (onlineUsersSubscription == null) {
+            onlineUsersSubscription = BackendProvider.directory().onOnlineUsersUpdate(online -> {
+                for (FriendItem friend : friends) {
+                    friend.setOnline(online.contains(friend.getUserId()));
+                    friend.setAvatarPath(edu.vku.lancord.client.ui.v2.app.AvatarRegistry.resolveAvatarPath(
+                            friend.getUserId(), friend.getAvatarPath()));
+                }
+                refreshList();
+            });
+        }
+    }
+
+    @Override
+    public void onResume() {
+        subscribeUpdates();
         loadFriends();
     }
 
@@ -136,8 +167,14 @@ public class FriendsController implements Initializable, Disposable {
 
     private void respond(FriendRequestItem request, boolean accept) {
         BackendProvider.directory().respondFriendRequest(request.getRequestId(), accept, ok -> {
+            if (!Boolean.TRUE.equals(ok)) {
+                return;
+            }
             requests.remove(request);
+            AppState.getInstance().getIncomingFriendRequestIds().remove(request.getFromUserId());
+            AppState.getInstance().setPendingFriendRequestCount(requests.size());
             if (accept) {
+                AppState.getInstance().getFriendUserIds().add(request.getFromUserId());
                 ToastLayer.show(Toast.Kind.SUCCESS, "Friend request",
                         "Accepted " + request.getDisplayName());
                 BackendProvider.directory().listFriends(items -> {
@@ -170,6 +207,10 @@ public class FriendsController implements Initializable, Disposable {
         if (friendRequestSubscription != null) {
             friendRequestSubscription.close();
             friendRequestSubscription = null;
+        }
+        if (friendListSubscription != null) {
+            friendListSubscription.close();
+            friendListSubscription = null;
         }
         if (onlineUsersSubscription != null) {
             onlineUsersSubscription.close();

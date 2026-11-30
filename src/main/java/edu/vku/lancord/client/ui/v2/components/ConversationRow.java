@@ -1,5 +1,6 @@
 package edu.vku.lancord.client.ui.v2.components;
 
+import edu.vku.lancord.common.model.CallLogFormatter;
 import edu.vku.lancord.common.model.ConversationItem;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -44,7 +45,11 @@ public class ConversationRow extends HBox {
         }
 
         nameLabel.setText(item.getTitle() != null ? item.getTitle() : "");
-        previewLabel.setText(item.getPreview() != null ? item.getPreview() : "");
+        String preview = item.getPreview() != null ? item.getPreview() : "";
+        if (CallLogFormatter.isCallLog(preview)) {
+            preview = CallLogFormatter.formatPreview(preview, false);
+        }
+        previewLabel.setText(preview);
 
         int unread = item.getUnreadCount();
         unreadBadge.setCount(unread);

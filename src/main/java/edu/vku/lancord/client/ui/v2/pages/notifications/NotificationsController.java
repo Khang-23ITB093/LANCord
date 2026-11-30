@@ -57,8 +57,54 @@ public class NotificationsController implements Initializable, Disposable {
 
     private void openTarget(NotificationItem notification) {
         notification.setRead(true);
+        AppState.getInstance().recomputeUnreadNotifications();
         ViewRouter router = ViewRouter.getMainRouter();
         if (router == null) {
+            return;
+        }
+        String kind = notification.getKind() == null ? "" : notification.getKind().toUpperCase();
+        if ("FRIEND_REQUEST".equals(kind)) {
+            AppState.getInstance().setCurrentSection(edu.vku.lancord.client.ui.v2.state.NavSection.FRIENDS);
+            router.navigate(Route.FRIENDS, null);
+            javafx.application.Platform.runLater(() -> {
+                if (router.getCurrentController() instanceof edu.vku.lancord.client.ui.v2.pages.friends.FriendsController fc) {
+                    fc.selectPendingTab();
+                }
+            });
+            render();
+            return;
+        }
+        if ("JOIN_REQUEST".equals(kind) || "JOIN_DECISION".equals(kind) || "GROUP_INVITE".equals(kind)) {
+            edu.vku.lancord.client.ui.v2.app.BackendProvider.directory().loadGroupDetail(notification.getContextId(), detail -> {
+                if (detail != null && isActiveMembership(detail.getMembership())) {
+                    AppState.getInstance().setSelectedGroup(detail);
+                    AppState.getInstance().setCurrentSection(edu.vku.lancord.client.ui.v2.state.NavSection.GROUPS);
+                    router.push(Route.GROUP_MANAGE, null);
+                    if ("JOIN_REQUEST".equals(kind)) {
+                        javafx.application.Platform.runLater(() -> {
+                            if (router.getCurrentController() instanceof edu.vku.lancord.client.ui.v2.pages.groups.GroupManageController gc) {
+                                gc.selectRequestsTab();
+                            }
+                        });
+                    }
+                } else {
+                    navigateToDiscoverGroups(router);
+                }
+            });
+            render();
+            return;
+        }
+        if ("GROUP".equals(kind)) {
+            edu.vku.lancord.client.ui.v2.app.BackendProvider.directory().loadGroupDetail(notification.getContextId(), detail -> {
+                if (detail != null && isActiveMembership(detail.getMembership())) {
+                    AppState.getInstance().setSelectedGroup(detail);
+                    AppState.getInstance().setCurrentSection(edu.vku.lancord.client.ui.v2.state.NavSection.GROUPS);
+                    router.push(Route.GROUP_MANAGE, null);
+                } else {
+                    navigateToDiscoverGroups(router);
+                }
+            });
+            render();
             return;
         }
         if ("DM".equalsIgnoreCase(notification.getContextType())) {
@@ -69,15 +115,34 @@ public class NotificationsController implements Initializable, Disposable {
             AppState.getInstance().setSelectedConversation(conversation);
             router.navigate(Route.CHAT_DM, null);
         } else if ("GROUP".equalsIgnoreCase(notification.getContextType())) {
-            router.navigate(Route.GROUPS_DISCOVER, null);
+            var conversation = new edu.vku.lancord.common.model.ConversationItem();
+            conversation.setContextType("GROUP");
+            conversation.setContextId(notification.getContextId());
+            conversation.setTitle(notification.getTitle());
+            AppState.getInstance().setSelectedConversation(conversation);
+            AppState.getInstance().setSelectedChannel(null);
+            router.navigate(Route.CHAT_GROUP, null);
         }
         render();
+    }
+
+    private boolean isActiveMembership(String membership) {
+        return "OWNER".equalsIgnoreCase(membership)
+                || "ADMIN".equalsIgnoreCase(membership)
+                || "MEMBER".equalsIgnoreCase(membership);
+    }
+
+    private void navigateToDiscoverGroups(ViewRouter router) {
+        AppState.getInstance().setSelectedGroup(null);
+        AppState.getInstance().setCurrentSection(edu.vku.lancord.client.ui.v2.state.NavSection.GROUPS);
+        router.navigate(Route.GROUPS_DISCOVER, null);
     }
 
     private void markAllAsRead() {
         for (NotificationItem notification : AppState.getInstance().getNotifications()) {
             notification.setRead(true);
         }
+        AppState.getInstance().recomputeUnreadNotifications();
         render();
         ToastLayer.show(Toast.Kind.SUCCESS, "Notifications", "Marked all notifications as read");
     }

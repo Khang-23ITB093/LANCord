@@ -33,9 +33,20 @@
         <Badge fx:id="unreadBadgeRail" StackPane.alignment="TOP_RIGHT" />
     </StackPane>
 
-    <ToggleButton fx:id="railFriendsBtn" toggleGroup="$navGroup" styleClass="rail-btn" />
-    <ToggleButton fx:id="railGroupsBtn" toggleGroup="$navGroup" styleClass="rail-btn" />
-    <ToggleButton fx:id="railNotificationsBtn" toggleGroup="$navGroup" styleClass="rail-btn" />
+    <StackPane>
+        <ToggleButton fx:id="railFriendsBtn" toggleGroup="$navGroup" styleClass="rail-btn" />
+        <Badge fx:id="friendsBadgeRail" StackPane.alignment="TOP_RIGHT" />
+    </StackPane>
+
+    <StackPane>
+        <ToggleButton fx:id="railGroupsBtn" toggleGroup="$navGroup" styleClass="rail-btn" />
+        <Badge fx:id="groupsBadgeRail" StackPane.alignment="TOP_RIGHT" />
+    </StackPane>
+
+    <StackPane>
+        <ToggleButton fx:id="railNotificationsBtn" toggleGroup="$navGroup" styleClass="rail-btn" />
+        <Badge fx:id="notificationsBadgeRail" StackPane.alignment="TOP_RIGHT" />
+    </StackPane>
 
     <!-- Create Button -->
     <Button fx:id="railCreateBtn" styleClass="rail-btn-create" />

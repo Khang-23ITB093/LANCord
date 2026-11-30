@@ -8,6 +8,8 @@ import edu.vku.lancord.client.ui.v2.components.ToastLayer;
 import edu.vku.lancord.client.ui.v2.router.Disposable;
 import edu.vku.lancord.client.ui.v2.router.ViewRouter;
 import edu.vku.lancord.client.ui.v2.state.AppState;
+import edu.vku.lancord.common.model.ProfileView;
+import edu.vku.lancord.common.model.User;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.fxml.FXML;
@@ -30,6 +32,7 @@ public class AddEmailDialogController implements Initializable, Disposable {
     @FXML private IconButton backBtn;
     @FXML private VBox stepEmailBox;
     @FXML private VBox stepOtpBox;
+    @FXML private Label emailStepLabel;
     @FXML private TextField emailField;
     @FXML private Label emailError;
     @FXML private Label otpInstructionLabel;
@@ -42,6 +45,7 @@ public class AddEmailDialogController implements Initializable, Disposable {
     @FXML private Button cancelBtn;
 
     private String pendingEmail = "";
+    private boolean verifyingCurrentEmail = false;
     private boolean onOtpStep = false;
     private Timeline expireTimeline;
     private Timeline resendTimeline;
@@ -65,7 +69,45 @@ public class AddEmailDialogController implements Initializable, Disposable {
             resendBtn.setOnAction(e -> resendCode());
         }
 
+        User me = AppState.getInstance().getCurrentUser();
+        if (me instanceof ProfileView pv && pv.isEmailVerified()
+                && pv.getEmail() != null && !pv.getEmail().isBlank()) {
+            verifyingCurrentEmail = true;
+            configureCurrentEmailStep(pv.getEmail());
+        } else {
+            configureNewEmailStep();
+        }
         showStep(true);
+    }
+
+    private void configureCurrentEmailStep(String currentEmail) {
+        if (emailStepLabel != null) {
+            emailStepLabel.setText("Verify Current Email First *");
+        }
+        emailField.setText(maskLocal(currentEmail));
+        emailField.setEditable(false);
+        emailField.setDisable(true);
+        sendCodeBtn.setText("Send code to current email");
+        verifyBtn.setText("Verify Current Email");
+    }
+
+    private void configureNewEmailStep() {
+        if (emailStepLabel != null) {
+            emailStepLabel.setText("New Email Address *");
+        }
+        emailField.clear();
+        emailField.setEditable(true);
+        emailField.setDisable(false);
+        sendCodeBtn.setText("Send verification code");
+        verifyBtn.setText("Verify & Link Email");
+    }
+
+    private static String maskLocal(String email) {
+        if (email == null || !email.contains("@")) return email == null ? "" : email;
+        int at = email.indexOf('@');
+        String local = email.substring(0, at);
+        String domain = email.substring(at);
+        return (local.length() <= 2 ? local.charAt(0) : local.substring(0, 2)) + "***" + domain;
     }
 
     private void handleBack() {
@@ -79,6 +121,28 @@ public class AddEmailDialogController implements Initializable, Disposable {
     }
 
     private void sendCode() {
+        if (verifyingCurrentEmail) {
+            emailError.setVisible(false);
+            emailError.setManaged(false);
+            sendCodeBtn.setDisable(true);
+            BackendProvider.profile().requestCurrentEmailVerification(
+                    masked -> {
+                        sendCodeBtn.setDisable(false);
+                        otpInstructionLabel.setText("Enter the 6-digit code sent to your current email (" + masked + ")");
+                        showStep(false);
+                        otpInput.clear();
+                        startCountdowns();
+                        ToastLayer.show(Toast.Kind.INFO, "Verification code", "Code sent to " + masked);
+                    },
+                    err -> {
+                        sendCodeBtn.setDisable(false);
+                        emailError.setText(err);
+                        emailError.setVisible(true);
+                        emailError.setManaged(true);
+                    });
+            return;
+        }
+
         String email = emailField.getText() != null ? emailField.getText().trim() : "";
         if (!isPlausibleEmail(email)) {
             emailError.setText("Enter a valid email address");
@@ -109,6 +173,20 @@ public class AddEmailDialogController implements Initializable, Disposable {
     }
 
     private void resendCode() {
+        if (verifyingCurrentEmail) {
+            resendBtn.setDisable(true);
+            BackendProvider.profile().requestCurrentEmailVerification(
+                    masked -> {
+                        otpInput.clear();
+                        startCountdowns();
+                        ToastLayer.show(Toast.Kind.INFO, "Verification code", "New code sent to " + masked);
+                    },
+                    err -> {
+                        resendBtn.setDisable(false);
+                        otpInput.setError(err);
+                    });
+            return;
+        }
         if (pendingEmail.isEmpty()) {
             return;
         }
@@ -133,6 +211,23 @@ public class AddEmailDialogController implements Initializable, Disposable {
         }
         hideOtpError();
         verifyBtn.setDisable(true);
+
+        if (verifyingCurrentEmail) {
+            BackendProvider.profile().verifyCurrentEmailCode(code.trim(), () -> {
+                verifyBtn.setDisable(false);
+                stopTimers();
+                verifyingCurrentEmail = false;
+                configureNewEmailStep();
+                showStep(true);
+                ToastLayer.show(Toast.Kind.SUCCESS, "Confirmed", "Current email verified. Now enter your new email.");
+            }, err -> {
+                verifyBtn.setDisable(false);
+                showOtpError(err);
+                ToastLayer.show(Toast.Kind.ERROR, "Verification", err);
+            });
+            return;
+        }
+
         BackendProvider.profile().verifyEmailBind(code.trim(), profile -> {
             verifyBtn.setDisable(false);
             stopTimers();

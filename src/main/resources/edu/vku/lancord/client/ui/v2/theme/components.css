@@ -550,4 +550,47 @@
     -fx-font-weight: 700;
 }
 
+/* --- Multi-line Zalo-style Composer + Color Emoji Overlay --- */
+.text-area.composer-textarea,
+.text-area.composer-textarea:focused {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-insets: 0;
+    -fx-border-insets: 0;
+    -fx-padding: 0;
+    -fx-font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif;
+    -fx-font-size: 14px;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+    -fx-text-fill: #111827;
+    -fx-highlight-fill: rgba(0, 104, 255, 0.22);
+    -fx-highlight-text-fill: transparent;
+}
+.text-area.composer-textarea .scroll-pane,
+.text-area.composer-textarea .scroll-pane .viewport {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+.text-area.composer-textarea .content {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 6px 4px;
+}
+.text-area.composer-textarea .content .text,
+.text-area.composer-textarea .text {
+    -fx-opacity: 0;
+}
+.composer-placeholder {
+    -fx-font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif;
+    -fx-font-size: 14px;
+    -fx-text-fill: -zc-ink-3;
+    -fx-padding: 6px 4px;
+}
+.composer-overlay-flow {
+    -fx-padding: 6px 4px;
+}
+
+
 

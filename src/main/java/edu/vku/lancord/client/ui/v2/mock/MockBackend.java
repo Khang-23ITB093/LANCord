@@ -133,6 +133,22 @@ public class MockBackend implements SessionApi, ProfileApi, DirectoryApi, ChatAp
     }
 
     @Override
+    public void requestCurrentEmailVerification(Consumer<String> onMaskedEmailSent, Consumer<String> onError) {
+        Platform.runLater(() -> onMaskedEmailSent.accept(currentUser.getUsername() + "@vku.udn.vn"));
+    }
+
+    @Override
+    public void verifyCurrentEmailCode(String code, Runnable onVerified, Consumer<String> onError) {
+        Platform.runLater(() -> {
+            if ("123456".equals(code)) {
+                if (onVerified != null) onVerified.run();
+            } else if (onError != null) {
+                onError.accept("Invalid code");
+            }
+        });
+    }
+
+    @Override
     public void requestPasswordChange(String currentPassword, Consumer<String> onMaskedEmailSent, Consumer<String> onError) {
         Platform.runLater(() -> onMaskedEmailSent.accept(currentUser.getUsername() + "@vku.udn.vn"));
     }
@@ -177,6 +193,11 @@ public class MockBackend implements SessionApi, ProfileApi, DirectoryApi, ChatAp
     }
 
     @Override
+    public void cancelFriendRequest(int userId, Consumer<Boolean> done) {
+        Platform.runLater(() -> { if (done != null) done.accept(true); });
+    }
+
+    @Override
     public void respondFriendRequest(int requestId, boolean accept, Consumer<Boolean> done) {
         Platform.runLater(() -> done.accept(true));
     }
@@ -199,6 +220,11 @@ public class MockBackend implements SessionApi, ProfileApi, DirectoryApi, ChatAp
     @Override
     public void joinGroup(int groupId, Consumer<String> doneMembership) {
         Platform.runLater(() -> doneMembership.accept("MEMBER"));
+    }
+
+    @Override
+    public void cancelGroupJoin(int groupId, Consumer<Boolean> done) {
+        Platform.runLater(() -> { if (done != null) done.accept(true); });
     }
 
     @Override
