@@ -30,20 +30,27 @@ public class VerificationRepo {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    public static String generateAndSaveCode(int userId, String purpose, String target) throws SQLException {
+    public static synchronized String generateAndSaveCode(int userId, String purpose, String target) throws SQLException {
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
         String codeHash = BCrypt.hashpw(code, BCrypt.gensalt());
-        Timestamp expiresAt = new Timestamp(System.currentTimeMillis() + 10 * 60 * 1000); // 10 minutes
 
         Connection conn = DatabaseManager.getConnection();
+        // Vô hiệu hóa mọi OTP cũ chưa dùng của cùng user + purpose để tránh hồi sinh mã cũ.
+        String invalidateSql = "UPDATE verification_codes SET consumed_at = CURRENT_TIMESTAMP " +
+                "WHERE user_id = ? AND purpose = ? AND consumed_at IS NULL";
+        try (PreparedStatement invStmt = conn.prepareStatement(invalidateSql)) {
+            invStmt.setInt(1, userId);
+            invStmt.setString(2, purpose);
+            invStmt.executeUpdate();
+        }
+
         String sql = "INSERT INTO verification_codes (user_id, purpose, target, code_hash, attempts, expires_at) " +
-                "VALUES (?, ?, ?, ?, 0, ?)";
+                "VALUES (?, ?, ?, ?, 0, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 10 MINUTE))";
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, userId);
             stmt.setString(2, purpose);
             stmt.setString(3, target);
             stmt.setString(4, codeHash);
-            stmt.setTimestamp(5, expiresAt);
             stmt.executeUpdate();
         }
         return code;
@@ -57,7 +64,7 @@ public class VerificationRepo {
         return verifyCodeWithTarget(userId, purpose, rawCode, true);
     }
 
-    public static VerifyOutcome verifyCodeWithTarget(int userId, String purpose, String rawCode, boolean consumeOnSuccess) throws SQLException {
+    public static synchronized VerifyOutcome verifyCodeWithTarget(int userId, String purpose, String rawCode, boolean consumeOnSuccess) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
         String query = "SELECT id, target, code_hash, attempts FROM verification_codes " +
                 "WHERE user_id = ? AND purpose = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP " +
@@ -89,17 +96,20 @@ public class VerificationRepo {
 
         if (rawCode != null && hash != null && BCrypt.checkpw(rawCode, hash)) {
             if (consumeOnSuccess) {
-                String consumeSql = "UPDATE verification_codes SET consumed_at = CURRENT_TIMESTAMP WHERE id = ?";
+                String consumeSql = "UPDATE verification_codes SET consumed_at = CURRENT_TIMESTAMP " +
+                        "WHERE id = ? AND consumed_at IS NULL AND attempts < 5";
                 try (PreparedStatement stmt = conn.prepareStatement(consumeSql)) {
                     stmt.setInt(1, codeId);
-                    stmt.executeUpdate();
+                    if (stmt.executeUpdate() != 1) {
+                        return new VerifyOutcome(VerifyResult.EXPIRED, null);
+                    }
                 }
             }
             return new VerifyOutcome(VerifyResult.SUCCESS, target);
         }
 
         // Chỉ tăng attempts khi nhập sai mã
-        String incSql = "UPDATE verification_codes SET attempts = attempts + 1 WHERE id = ?";
+        String incSql = "UPDATE verification_codes SET attempts = attempts + 1 WHERE id = ? AND consumed_at IS NULL AND attempts < 5";
         try (PreparedStatement stmt = conn.prepareStatement(incSql)) {
             stmt.setInt(1, codeId);
             stmt.executeUpdate();

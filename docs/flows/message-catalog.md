@@ -105,23 +105,23 @@
 
 ---
 
-## UI v2 — 51 type mới (2026-11-18 → 2026-11-25, ADR #28 + ADR #31 + ADR #32)
+## UI v2 — 53 type mới (2026-11-18 → 2026-11-30, ADR #28 + #31 + #32 + #33)
 
-Enum hiện có **86** hằng. Kiểm nhanh:
+Enum hiện có **88** hằng. Kiểm nhanh:
 
 ```powershell
-(Select-String -Path src\main\java\edu\vku\lancord\common\protocol\MessageType.java -Pattern '^\s+[A-Z][A-Z0-9_]+').Count   # = 86
+(Select-String -Path src\main\java\edu\vku\lancord\common\protocol\MessageType.java -Pattern '^\s+[A-Z][A-Z0-9_]+').Count   # = 88
 ```
 
 | Nhóm | Số type | Xử lý tại server | Ghi chú |
 |---|---:|---|---|
-| Account | 10 | `AccountHandler` (`PROFILE_UPDATE`, `EMAIL_BIND_*`, `PASSWORD_CHANGE_*`, `FORGOT_PASSWORD_*`, `AVATAR_SET`, `PROFILE_UPDATE_RESP`) | OTP 6 số, hết hạn 10 phút, tối đa 5 lần; email qua `MailService` (`LANCORD_SMTP_*` hoặc Dev-mode); `LOGIN_RESP` trả `ProfileView` |
-| Friends & Directory | 7 | `FriendHandler` | `USER_SEARCH_*`, `FRIEND_REQUEST_SEND/NOTIFY`, `FRIEND_RESPOND`, `FRIEND_LIST_*` |
-| Conversations & Unread | 5 | `ConversationHandler` | `GET_CONVERSATIONS`, `CONVERSATIONS_RESP`, `MARK_READ` (DM + GROUP), `READ_RECEIPT`, `UNREAD_UPDATE` |
-| Groups & Channels | 19 | `GroupHandler` | Gồm 3 type mới thêm khi vá UI: **`GROUP_JOIN_REQUESTS_REQ/RESP`**, **`CHANNEL_CREATE`** |
+| Account | 10 | `AccountHandler` (`PROFILE_UPDATE`, `EMAIL_BIND_*`, `PASSWORD_CHANGE_*`, `FORGOT_PASSWORD_*`, `AVATAR_SET`, `PROFILE_UPDATE_RESP`) | `EMAIL_BIND_*` hỗ trợ `verifyCurrent: true` để xác thực email cũ trước khi đổi email mới; `PASSWORD_CHANGE_VERIFY` hỗ trợ `{currentPassword, newPassword}` trực tiếp; `LOGIN_RESP` trả `ProfileView` |
+| Friends & Directory | 8 | `FriendHandler` | `USER_SEARCH_*`, `FRIEND_REQUEST_SEND/CANCEL/NOTIFY`, `FRIEND_RESPOND`, `FRIEND_LIST_*` |
+| Conversations & Unread | 5 | `ConversationHandler` | `GET_CONVERSATIONS`, `CONVERSATIONS_RESP` (cả DM + GROUP), `MARK_READ` (DM + GROUP), `READ_RECEIPT`, `UNREAD_UPDATE` (DM + GROUP) |
+| Groups & Channels | 20 | `GroupHandler` | Gồm `GROUP_JOIN_REQUESTS_REQ/RESP`, `CHANNEL_CREATE`, `GROUP_JOIN_CANCEL` (ADR #33) |
 | Rooms & Media | 4 | `GroupHandler` + `ServerManager` | `ROOM_JOIN`, `ROOM_LEAVE`, `ROOM_STATE` (payload lồng `roomState`), `ROOM_MEDIA_UPDATE` (ADR #31) |
 | Chat v2 (mở rộng) | 2 | `ClientHandler.handleChatMessage` | `SEND_DM`/`SEND_GROUP_MSG` nhận thêm `kind` (`TEXT`/`STICKER`); `CHAT_HISTORY_RESP` trả kèm `peerLastReadMessageId` + `reactions` |
-| Interactive Chat (ADR #32) | 4 | `ClientHandler` + `ReactionRepo` + `ServerManager` | `TYPING_START` / `TYPING_STOP` (RAM cache + throttle 2s, 0 DB query); `MESSAGE_REACTION_REQ` / `MESSAGE_REACTION_NOTIFY` (HEART/HAHA/ANGRY/SAD lưu bảng `message_reactions`) |
+| Interactive Chat (ADR #32/#33) | 4 | `ClientHandler` + `ReactionRepo` + `ServerManager` | `TYPING_START` / `TYPING_STOP` (RAM cache + throttle 2s, 0 DB query); `MESSAGE_REACTION_REQ` / `MESSAGE_REACTION_NOTIFY` (kèm `reactorId`, `reactorName`, `reaction`, `added`) |
 
 **Sửa lỗi tương thích:** `GET_CHAT_HISTORY` giờ đọc `contextId` **hoặc** `receiverId`. Trước 2026-11-18, client v2 gửi `receiverId` nhưng server đọc `contextId` → NPE → trả `ERROR "Internal server error"` khiến lịch sử chat không tải được.
 

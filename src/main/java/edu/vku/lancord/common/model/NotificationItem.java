@@ -11,6 +11,7 @@ public class NotificationItem {
     private boolean read;
     private String contextType;
     private int contextId;
+    private int actorId;
 
     public NotificationItem() {}
 
@@ -42,4 +43,6 @@ public class NotificationItem {
     public void setContextType(String contextType) { this.contextType = contextType; }
     public int getContextId() { return contextId; }
     public void setContextId(int contextId) { this.contextId = contextId; }
+    public int getActorId() { return actorId; }
+    public void setActorId(int actorId) { this.actorId = actorId; }
 }

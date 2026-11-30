@@ -28,6 +28,19 @@ public class UserRepo {
         return null;
     }
 
+    public static boolean existsById(int userId) throws SQLException {
+        if (userId <= 0) {
+            return false;
+        }
+        Connection conn = DatabaseManager.getConnection();
+        try (PreparedStatement stmt = conn.prepareStatement("SELECT 1 FROM users WHERE id = ?")) {
+            stmt.setInt(1, userId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     public static User createUser(String username, String passwordHash) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
         String sql = "INSERT INTO users (username, password_hash) VALUES (?, ?)";
@@ -40,6 +53,8 @@ public class UserRepo {
                     return new User(rs.getInt(1), username, passwordHash);
                 }
             }
+        } catch (SQLIntegrityConstraintViolationException dup) {
+            return null;
         }
         return null;
     }

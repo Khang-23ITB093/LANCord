@@ -10,18 +10,19 @@ public class ChannelRepo {
 
     public static ChannelItem createChannel(int groupId, String name, String kind, boolean isPrivate, String topic) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
+        String safeKind = "ROOM".equalsIgnoreCase(kind) ? "ROOM" : "TEXT";
         String sql = "INSERT INTO channels (group_id, name, kind, is_private, topic, position) VALUES (?, ?, ?, ?, ?, 0)";
         try (PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             stmt.setInt(1, groupId);
             stmt.setString(2, name);
-            stmt.setString(3, kind != null ? kind : "TEXT");
+            stmt.setString(3, safeKind);
             stmt.setBoolean(4, isPrivate);
             stmt.setString(5, topic);
             stmt.executeUpdate();
             try (ResultSet rs = stmt.getGeneratedKeys()) {
                 if (rs.next()) {
                     int id = rs.getInt(1);
-                    return new ChannelItem(id, groupId, name, kind, topic, isPrivate, 0, 0, 0);
+                    return new ChannelItem(id, groupId, name, safeKind, topic, isPrivate, 0, 0, 0);
                 }
             }
         }

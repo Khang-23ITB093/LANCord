@@ -9,6 +9,7 @@ import edu.vku.lancord.common.protocol.MessageType;
 import edu.vku.lancord.server.db.ChannelRepo;
 import edu.vku.lancord.server.db.ConversationReadRepo;
 import edu.vku.lancord.server.db.FileRepo;
+import edu.vku.lancord.server.db.FriendRepo;
 import edu.vku.lancord.server.db.GroupRepo;
 import edu.vku.lancord.server.db.MessageRepo;
 import edu.vku.lancord.server.db.ProfileRepo;
@@ -19,6 +20,7 @@ import edu.vku.lancord.server.observe.ServerEventBus;
 
 import java.io.*;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ClientHandler implements Runnable {
     private Socket socket;
@@ -73,6 +76,10 @@ public class ClientHandler implements Runnable {
     /** Thời điểm mở socket (ms) — console dùng để tính thời lượng kết nối. */
     public long getConnectedAt() {
         return connectedAt;
+    }
+
+    public boolean isAlive() {
+        return socket != null && !socket.isClosed() && socket.isConnected();
     }
 
     @Override
@@ -223,6 +230,9 @@ public class ClientHandler implements Runnable {
                 case FRIEND_REQUEST_SEND:
                     FriendHandler.handleFriendRequestSend(this, payload);
                     break;
+                case FRIEND_REQUEST_CANCEL:
+                    FriendHandler.handleFriendRequestCancel(this, payload);
+                    break;
                 case FRIEND_RESPOND:
                     FriendHandler.handleFriendRespond(this, payload);
                     break;
@@ -243,6 +253,9 @@ public class ClientHandler implements Runnable {
                     break;
                 case GROUP_JOIN_REQ:
                     GroupHandler.handleGroupJoin(this, payload);
+                    break;
+                case GROUP_JOIN_CANCEL:
+                    GroupHandler.handleGroupJoinCancel(this, payload);
                     break;
                 case GROUP_JOIN_DECISION:
                     GroupHandler.handleGroupJoinDecision(this, payload);
@@ -297,9 +310,19 @@ public class ClientHandler implements Runnable {
         }
     }
 
+    private static final Map<Integer, Object> fileChunkLocks = new ConcurrentHashMap<>();
+
     private void handleLogin(JsonNode payload) throws Exception {
-        String username = payload.get("username").asText();
-        String password = payload.get("password").asText();
+        if (this.user != null) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Already logged in")));
+            return;
+        }
+        String username = payload.path("username").asText("").trim();
+        String password = payload.path("password").asText("");
+        if (username.isEmpty() || password.isEmpty()) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Username and password are required")));
+            return;
+        }
         User u = UserRepo.findByUsername(username);
 
         if (u == null || !org.mindrot.jbcrypt.BCrypt.checkpw(password, u.getPasswordHash())) {
@@ -316,15 +339,28 @@ public class ClientHandler implements Runnable {
             sendMessage(new Message(MessageType.LOGIN_RESP, JsonUtil.valueToTree(profile != null ? profile : u)));
             ConversationHandler.pushConversationsAndUnread(this);
         } else {
-            ServerEventBus.publish(EventKind.LOGIN_FAIL, u.getUsername(), "server không nhận phiên mới");
+            ServerEventBus.publish(EventKind.LOGIN_FAIL, u.getUsername(), "tài khoản đang đăng nhập ở nơi khác");
             this.user = null;
-            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("User already online")));
+            sendMessage(new Message(MessageType.ERROR,
+                    JsonUtil.valueToTree("Account is already logged in on another device")));
         }
     }
 
     private void handleRegister(JsonNode payload) throws Exception {
-        String username = payload.get("username").asText();
-        String password = payload.get("password").asText();
+        if (this.user != null) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Already logged in")));
+            return;
+        }
+        String username = payload.path("username").asText("").trim();
+        String password = payload.path("password").asText("");
+//        if (username.length() < 3 || username.length() > 50 || username.contains(" ")) {
+//            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Username must be 3-50 non-space characters")));
+//            return;
+//        }
+//        if (password.trim().isEmpty() || password.length() < 6 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+//            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Password must be 6-72 non-blank characters")));
+//            return;
+//        }
         
         User existingUser = UserRepo.findByUsername(username);
         if (existingUser != null) {
@@ -341,7 +377,7 @@ public class ClientHandler implements Runnable {
             sendMessage(new Message(MessageType.REGISTER_RESP, JsonUtil.valueToTree(u)));
         } else {
             ServerEventBus.publish(EventKind.REGISTER_FAIL, username, "không tạo được user trong DB");
-            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Failed to create user")));
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Username already exists or failed to create")));
         }
     }
 
@@ -359,6 +395,9 @@ public class ClientHandler implements Runnable {
 
         // Payload mới (UI v2) có thêm mô tả + chính sách join + cờ public.
         String description = payload.path("description").asText(null);
+        if (description != null && description.length() > 200) {
+            description = description.substring(0, 200);
+        }
         String joinPolicy = payload.path("joinPolicy").asText("OPEN");
         boolean isPublic = payload.path("isPublic").asBoolean(true);
         GroupRepo.updateGroupSettings(group.getId(), name, description, joinPolicy, isPublic, null);
@@ -367,9 +406,30 @@ public class ClientHandler implements Runnable {
     }
 
     private void handleGroupInvite(JsonNode payload) throws Exception {
-        int groupId = payload.get("groupId").asInt();
-        int userId = payload.get("userId").asInt();
+        int groupId = payload.path("groupId").asInt();
+        int userId = payload.path("userId").asInt();
+        String role = GroupRepo.getMemberRole(groupId, user.getId());
+        if (!"OWNER".equalsIgnoreCase(role) && !"ADMIN".equalsIgnoreCase(role)) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Permission denied")));
+            return;
+        }
+        if (userId <= 0 || !UserRepo.existsById(userId)) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Invalid user")));
+            return;
+        }
+        GroupRepo.MembershipInfo info = GroupRepo.getMembershipInfo(groupId, userId);
+        if (info != null) {
+            if (info.isBanned()) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("User is banned from this group")));
+                return;
+            }
+            if (info.isActive()) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("User is already a member")));
+                return;
+            }
+        }
         GroupRepo.addUserToGroup(groupId, userId);
+        ServerManager.invalidateGroupCache(groupId);
         
         // Notify the invited user if online
         ObjectNode notifyNode = JsonUtil.valueToTree(new Object()).deepCopy();
@@ -378,19 +438,58 @@ public class ClientHandler implements Runnable {
     }
 
     private void handleCreateChannel(JsonNode payload) throws Exception {
-        int groupId = payload.get("groupId").asInt();
-        String name = payload.get("name").asText();
+        int groupId = payload.path("groupId").asInt();
+        String role = GroupRepo.getMemberRole(groupId, user.getId());
+        if (!"OWNER".equalsIgnoreCase(role)) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Only group owner can create channels")));
+            return;
+        }
+        String name = payload.path("name").asText("").trim();
+        if (name.isEmpty() || name.length() > 100) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Channel name must be 1-100 characters")));
+            return;
+        }
         Channel channel = GroupRepo.createChannel(groupId, name);
+        if (channel == null) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Cannot create channel")));
+            return;
+        }
         
         List<Integer> members = GroupRepo.getGroupMembers(groupId);
         ServerManager.sendToUsers(members, new Message(MessageType.CREATE_CHANNEL_RESP, JsonUtil.valueToTree(channel)));
     }
 
     private void handleChatMessage(MessageType type, JsonNode payload) throws Exception {
-        int receiverId = payload.get("receiverId").asInt();
-        String content = payload.get("content").asText();
+        int receiverId = payload.path("receiverId").asInt();
+        String content = payload.path("content").asText("");
         String t = type == MessageType.SEND_DM ? "DM" : "GROUP";
-        String kind = payload.hasNonNull("kind") ? payload.get("kind").asText("TEXT") : "TEXT";
+        String rawKind = payload.path("kind").asText("TEXT");
+        String kind = "STICKER".equalsIgnoreCase(rawKind) ? "STICKER" : "TEXT";
+
+        if (receiverId <= 0 || content.trim().isEmpty()) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Invalid message")));
+            return;
+        }
+
+        ChannelItem groupChannel = null;
+        if ("DM".equals(t)) {
+            if (receiverId == user.getId() || !UserRepo.existsById(receiverId)) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Invalid recipient")));
+                return;
+            }
+            if (FriendRepo.isBlockedBetween(user.getId(), receiverId)) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Cannot message a blocked user")));
+                return;
+            }
+        } else {
+            groupChannel = ChannelRepo.getChannel(receiverId);
+            boolean validKind = groupChannel != null
+                    && ("TEXT".equalsIgnoreCase(groupChannel.getKind()) || "ROOM".equalsIgnoreCase(groupChannel.getKind()));
+            if (!validKind || groupChannel.getGroupId() <= 0 || !isGroupMember(groupChannel.getGroupId())) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("You are not a member of this group")));
+                return;
+            }
+        }
         
         ChatMessage chatMsg = MessageRepo.saveMessage(user.getId(), t, receiverId, content, kind);
         chatMsg.setSenderName(user.getUsername());
@@ -410,37 +509,44 @@ public class ClientHandler implements Runnable {
             sendMessage(notifyMsg);
             ConversationHandler.onNewMessageSent(user.getId(), "DM", receiverId, chatMsg.getId());
         } else {
-            if (receiverId == 1) { // General Channel
-                ServerManager.broadcast(notifyMsg);
-            } else {
-                // Với tin nhắn GROUP, receiverId là channel_id -> cần tra group_id từ ChannelRepo.
-                ChannelItem channel = ChannelRepo.getChannel(receiverId);
-                int targetGroupId = (channel != null && channel.getGroupId() > 0) ? channel.getGroupId() : receiverId;
-                if (targetGroupId == 1) {
-                    ServerManager.broadcast(notifyMsg);
-                } else {
-                    List<Integer> members = GroupRepo.getGroupMembers(targetGroupId);
-                    ServerManager.sendToUsers(members, notifyMsg);
-                    if (!members.contains(user.getId())) {
-                        sendMessage(notifyMsg);
-                    }
-                }
+            int targetGroupId = groupChannel.getGroupId();
+            List<Integer> members = GroupRepo.getGroupMembers(targetGroupId);
+            ServerManager.sendToUsers(members, notifyMsg);
+            if (!members.contains(user.getId())) {
+                sendMessage(notifyMsg);
             }
+            ConversationHandler.onNewMessageSent(user.getId(), "GROUP", receiverId, chatMsg.getId());
         }
     }
 
     // Simplified File Transfer handling (In Phase 1, server receives chunks and writes to disk)
     private void handleUploadInit(JsonNode payload) throws Exception {
-        String originalName = payload.get("filename").asText();
-        long fileSize = payload.get("size").asLong();
-        String contextType = payload.get("contextType").asText();
-        int contextId = payload.get("contextId").asInt();
+        String rawName = payload.path("filename").asText("");
+        String originalName = sanitizeFilename(rawName);
+        long fileSize = payload.path("size").asLong();
+        String rawContextType = payload.path("contextType").asText("DM");
+        String contextType = "GROUP".equalsIgnoreCase(rawContextType) ? "GROUP" : "DM";
+        int contextId = payload.path("contextId").asInt();
 
-        if (fileSize > FileRepo.MAX_FILE_SIZE) {
+        if (originalName.isEmpty() || contextId <= 0) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Invalid upload request")));
+            return;
+        }
+        if ("DM".equals(contextType)) {
+            if (!UserRepo.existsById(contextId)
+                    || (contextId != user.getId() && FriendRepo.isBlockedBetween(user.getId(), contextId))) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Invalid file recipient")));
+                return;
+            }
+        } else if (!canAccessContext("GROUP", contextId)) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("You are not a member of this group")));
+            return;
+        }
+
+        if (fileSize <= 0 || fileSize > FileRepo.MAX_FILE_SIZE) {
             ServerEventBus.publish(EventKind.FILE_UPLOAD_START, user.getUsername(),
-                    originalName + " · " + humanSize(fileSize) + " · TỪ CHỐI: quá "
-                            + (FileRepo.MAX_FILE_SIZE / (1024 * 1024)) + " MB");
-            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("File vuot gioi han " + (FileRepo.MAX_FILE_SIZE / (1024 * 1024)) + " MB")));
+                    originalName + " · " + humanSize(fileSize) + " · TỪ CHỐI: kích thước không hợp lệ");
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("File size must be between 1B and " + (FileRepo.MAX_FILE_SIZE / (1024 * 1024)) + " MB")));
             return;
         }
 
@@ -454,49 +560,67 @@ public class ClientHandler implements Runnable {
     }
 
     private void handleFileChunk(JsonNode payload) throws Exception {
-        int fileId = payload.get("fileId").asInt();
-        byte[] chunk = payload.get("chunk").binaryValue(); // Base64 decoded automatically by Jackson
+        int fileId = payload.path("fileId").asInt();
+        byte[] chunk = payload.hasNonNull("chunk") ? payload.get("chunk").binaryValue() : null; // Base64 decoded automatically by Jackson
+        if (fileId <= 0 || chunk == null || chunk.length == 0) {
+            return;
+        }
 
         FileMetadata meta = FileRepo.getFileMetadata(fileId);
-        if (meta != null) {
+        if (meta == null) {
+            return;
+        }
+        if (meta.getUploaderId() != user.getId()) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Permission denied")));
+            return;
+        }
+
+        Object lock = fileChunkLocks.computeIfAbsent(fileId, k -> new Object());
+        boolean completedNow = false;
+        synchronized (lock) {
             Path path = Paths.get(STORAGE_DIR, meta.getStoredName());
             if (path.getParent() != null && !Files.exists(path.getParent())) {
                 Files.createDirectories(path.getParent());
             }
+            long existingSize = Files.exists(path) ? Files.size(path) : 0L;
+            if (existingSize >= meta.getFileSize()) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("File upload already completed")));
+                return;
+            }
+            if (existingSize + chunk.length > meta.getFileSize() || existingSize + chunk.length > FileRepo.MAX_FILE_SIZE) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("File chunk exceeds declared size")));
+                return;
+            }
             Files.write(path, chunk, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            completedNow = Files.size(path) >= meta.getFileSize();
+        }
 
-            if (Files.size(path) >= meta.getFileSize()) {
-                // Re-fetch to include uploaderName from DB join
-                meta = FileRepo.getFileMetadata(fileId);
-                // Không phát sự kiện cho từng chunk: 5 MB = 10 chunk × N client sẽ làm nghẽn UI.
-                ServerEventBus.publish(EventKind.FILE_UPLOAD_DONE, user.getUsername(),
-                        meta.getOriginalName() + " · " + humanSize(meta.getFileSize()));
-                ObjectNode notifyNode = (ObjectNode) JsonUtil.valueToTree(meta);
+        if (completedNow) {
+            fileChunkLocks.remove(fileId);
+            meta = FileRepo.getFileMetadata(fileId);
+            ServerEventBus.publish(EventKind.FILE_UPLOAD_DONE, user.getUsername(),
+                    meta.getOriginalName() + " · " + humanSize(meta.getFileSize()));
+            ObjectNode notifyNode = (ObjectNode) JsonUtil.valueToTree(meta);
+            String uploaderLabel = (user.getDisplayName() != null && !user.getDisplayName().isBlank())
+                    ? user.getDisplayName() : user.getUsername();
+            notifyNode.put("uploaderDisplayName", uploaderLabel);
 
-                // Send FILE_UPLOAD_COMPLETE back to uploader
-                sendMessage(new Message(MessageType.FILE_UPLOAD_COMPLETE, notifyNode));
+            sendMessage(new Message(MessageType.FILE_UPLOAD_COMPLETE, notifyNode));
 
-                // Broadcast FILE_UPLOAD_NOTIFY to others in the conversation
-                Message notifyMsg = new Message(MessageType.FILE_UPLOAD_NOTIFY, notifyNode);
-                if (meta.getContextType().equals("DM")) {
+            Message notifyMsg = new Message(MessageType.FILE_UPLOAD_NOTIFY, notifyNode);
+            if ("DM".equalsIgnoreCase(meta.getContextType())) {
+                if (meta.getContextId() != user.getId()) {
                     ServerManager.sendToUser(meta.getContextId(), notifyMsg);
-                } else {
-                    if (meta.getContextId() == 1) { // General Channel
-                        ServerManager.broadcastExcluding(user.getId(), notifyMsg);
-                    } else {
-                        ChannelItem channel = ChannelRepo.getChannel(meta.getContextId());
-                        int targetGroupId = (channel != null && channel.getGroupId() > 0)
-                                ? channel.getGroupId() : meta.getContextId();
-                        if (targetGroupId == 1) {
-                            ServerManager.broadcastExcluding(user.getId(), notifyMsg);
-                        } else {
-                            List<Integer> members = GroupRepo.getGroupMembers(targetGroupId);
-                            // Exclude uploader from notify (they already got FILE_UPLOAD_COMPLETE)
-                            for (int memberId : members) {
-                                if (memberId != user.getId()) {
-                                    ServerManager.sendToUser(memberId, notifyMsg);
-                                }
-                            }
+                }
+            } else {
+                ChannelItem channel = ChannelRepo.getChannel(meta.getContextId());
+                int targetGroupId = (channel != null && channel.getGroupId() > 0) ? channel.getGroupId() : 0;
+                if (targetGroupId > 0) {
+                    notifyNode.put("groupId", targetGroupId);
+                    List<Integer> members = GroupRepo.getGroupMembers(targetGroupId);
+                    for (int memberId : members) {
+                        if (memberId != user.getId()) {
+                            ServerManager.sendToUser(memberId, notifyMsg);
                         }
                     }
                 }
@@ -508,6 +632,18 @@ public class ClientHandler implements Runnable {
         int fileId = payload.get("fileId").asInt();
         FileMetadata meta = FileRepo.getFileMetadata(fileId);
         if (meta != null) {
+            boolean allowed;
+            if ("DM".equalsIgnoreCase(meta.getContextType())) {
+                allowed = meta.getUploaderId() == user.getId()
+                        || meta.getContextId() == user.getId()
+                        || ProfileRepo.isAvatarFileId(fileId);
+            } else {
+                allowed = canAccessContext("GROUP", meta.getContextId());
+            }
+            if (!allowed) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Permission denied")));
+                return;
+            }
             Path path = Paths.get(STORAGE_DIR, meta.getStoredName());
             if (Files.exists(path)) {
                 // Read and send in chunks (simplified: send whole file in one chunk for phase 1 demo, or small chunks)
@@ -522,8 +658,13 @@ public class ClientHandler implements Runnable {
     }
 
     private void handleStreamStart(JsonNode payload) throws Exception {
-        int channelId = payload.get("channelId").asInt();
-        int groupId = payload.get("groupId").asInt();
+        int channelId = payload.path("channelId").asInt();
+        ChannelItem ch = ChannelRepo.getChannel(channelId);
+        if (ch == null || ch.getGroupId() <= 0 || !isGroupMember(ch.getGroupId())) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("You are not a member of this group")));
+            return;
+        }
+        int groupId = ch.getGroupId();
         
         String ip = ServerManager.getMulticastIpForChannel(channelId);
         int port = 9999;
@@ -542,7 +683,6 @@ public class ClientHandler implements Runnable {
         notifyNode.set("streamerNames", JsonUtil.valueToTree(streamers));
         
         List<Integer> members = GroupRepo.getGroupMembers(groupId);
-        // Ensure streamer gets notified even if not in members list (though they usually are)
         if (!members.contains(user.getId())) {
             members.add(user.getId());
         }
@@ -551,51 +691,74 @@ public class ClientHandler implements Runnable {
                 "nhóm #" + groupId + " · kênh #" + channelId + " · " + ip + ":" + port + " · senderId " + senderId);
         
         Message startMsg = new Message(MessageType.STREAM_STARTED, notifyNode);
-        if (groupId == 1) { // General Channel
-            ServerManager.broadcast(startMsg);
-        } else {
-            ServerManager.sendToUsers(members, startMsg);
-        }
+        ServerManager.sendToUsers(members, startMsg);
     }
 
     private void handleStreamStop(JsonNode payload) throws Exception {
-        int channelId = payload.get("channelId").asInt();
-        int groupId = payload.get("groupId").asInt();
-        byte senderId = (byte) payload.get("senderId").asInt();
-        String contextType = payload.has("contextType") ? payload.get("contextType").asText() : "GROUP";
-        
+        int channelId = payload.path("channelId").asInt();
+        int groupId = payload.path("groupId").asInt();
+        String contextType = payload.has("contextType") ? payload.path("contextType").asText("GROUP") : "GROUP";
+
+        if ("DM".equalsIgnoreCase(contextType)) {
+            int otherUserId = groupId;
+            if (!ServerManager.isActiveDmCall(user.getId(), otherUserId)) {
+                return;
+            }
+            byte dmSenderId = (byte) payload.path("senderId").asInt();
+            ServerManager.removeActiveStreamer(channelId, dmSenderId);
+            ServerManager.endActiveDmCall(user.getId(), otherUserId);
+            ServerEventBus.publish(EventKind.LIVE_STOP, user.getUsername(),
+                    "DM #" + otherUserId + " · senderId " + dmSenderId);
+
+            ObjectNode notifyNode = JsonUtil.createObjectNode();
+            notifyNode.put("channelId", channelId);
+            notifyNode.put("groupId", otherUserId);
+            notifyNode.put("senderId", dmSenderId);
+            ServerManager.sendToUser(otherUserId, new Message(MessageType.STREAM_STOPPED, notifyNode));
+            return;
+        }
+
+        ChannelItem ch = ChannelRepo.getChannel(channelId);
+        int resolvedGroupId = ch != null ? ch.getGroupId() : 0;
+        if (resolvedGroupId <= 0 || !isGroupMember(resolvedGroupId)) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("You are not a member of this group")));
+            return;
+        }
+        Byte ownSender = ServerManager.getAssignedSenderId(channelId, user.getId());
+        if (ownSender == null) {
+            return;
+        }
+        byte senderId = ownSender;
         ServerManager.removeActiveStreamer(channelId, senderId);
+        if (!ServerManager.isStreamActive(channelId) && ServerManager.getRoomState(channelId) == null) {
+            ServerManager.releaseMulticastIpForChannel(channelId);
+        }
 
         ServerEventBus.publish(EventKind.LIVE_STOP, user.getUsername(),
                 "kênh #" + channelId + " · senderId " + senderId);
         
         ObjectNode notifyNode = JsonUtil.createObjectNode();
         notifyNode.put("channelId", channelId);
-        notifyNode.put("groupId", groupId);
+        notifyNode.put("groupId", resolvedGroupId);
         notifyNode.put("senderId", senderId);
         
-        Message msg = new Message(MessageType.STREAM_STOPPED, notifyNode);
-        
-        if ("DM".equals(contextType)) {
-            if (groupId > 0) {
-                ServerManager.sendToUser(groupId, msg);
-            }
-            if (!ServerManager.isStreamActive(channelId)) {
-                ServerManager.releaseMulticastIpForChannel(channelId);
-            }
-        } else {
-            if (groupId == 1) { // General Channel
-                ServerManager.broadcast(msg);
-            } else {
-                List<Integer> members = GroupRepo.getGroupMembers(groupId);
-                ServerManager.sendToUsers(members, msg);
-            }
-        }
+        List<Integer> members = GroupRepo.getGroupMembers(resolvedGroupId);
+        ServerManager.sendToUsers(members, new Message(MessageType.STREAM_STOPPED, notifyNode));
     }
 
     private void handleCallRequest(JsonNode payload) throws Exception {
-        int receiverId = payload.get("receiverId").asInt();
-        boolean withVideo = payload.has("withVideo") && payload.get("withVideo").asBoolean();
+        int receiverId = payload.path("receiverId").asInt();
+        boolean withVideo = payload.has("withVideo") && payload.path("withVideo").asBoolean();
+        if (receiverId <= 0 || receiverId == user.getId() || !UserRepo.existsById(receiverId)
+                || FriendRepo.isBlockedBetween(user.getId(), receiverId)) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Cannot call this user")));
+            return;
+        }
+        if (!ServerManager.isUserOnline(receiverId)) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("User is currently offline")));
+            return;
+        }
+        ServerManager.registerPendingDmCall(user.getId(), receiverId);
 
         ServerEventBus.publish(EventKind.CALL_REQUEST, user.getUsername(),
                 "→ #" + receiverId + (withVideo ? " (video)" : " (thoại)"));
@@ -609,42 +772,46 @@ public class ClientHandler implements Runnable {
     }
 
     private void handleCallAccept(JsonNode payload) throws Exception {
-        int callerId = payload.get("callerId").asInt();
+        int callerId = payload.path("callerId").asInt();
         int receiverId = user.getId();
+        if (callerId <= 0 || !ServerManager.consumePendingDmCall(callerId, receiverId, true)) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("No pending call to accept")));
+            return;
+        }
 
         ServerEventBus.publish(EventKind.CALL_ACCEPT, user.getUsername(), "nhận cuộc gọi từ #" + callerId);
         
-        // We use callerId as the channelId for DMs for simplicity
+        // Giữ channelId dương tương thích payload cũ, nhưng cấp phát multicast IP theo namespace riêng "DM:min_max".
         int channelId = callerId;
-        
-        String ip = ServerManager.getMulticastIpForChannel(channelId);
+        String ip = ServerManager.allocateMulticastIp(ServerManager.dmNamespaceKey(callerId, receiverId));
         int port = 9999;
 
-        // Notify Caller – their own separate payload with their userId
         ObjectNode callerNode = JsonUtil.createObjectNode();
         callerNode.put("channelId", channelId);
         callerNode.put("groupId", 0);           // 0 = DM
         callerNode.put("multicastIp", ip);
         callerNode.put("multicastPort", port);
-        callerNode.put("senderId", ServerManager.assignSenderId(channelId, callerId));
-        callerNode.put("userId", callerId);     // tells client this stream session belongs to callerId
-        callerNode.put("otherUserId", receiverId); // the other person in the call
+        callerNode.put("senderId", (byte) 1);
+        callerNode.put("userId", callerId);
+        callerNode.put("otherUserId", receiverId);
         ServerManager.sendToUser(callerId, new Message(MessageType.STREAM_STARTED, callerNode));
 
-        // Notify Receiver – separate payload with receiver's userId
         ObjectNode receiverNode = JsonUtil.createObjectNode();
         receiverNode.put("channelId", channelId);
         receiverNode.put("groupId", 0);         // 0 = DM
         receiverNode.put("multicastIp", ip);
         receiverNode.put("multicastPort", port);
-        receiverNode.put("senderId", ServerManager.assignSenderId(channelId, receiverId));
-        receiverNode.put("userId", receiverId);  // tells client this stream session belongs to receiverId
-        receiverNode.put("otherUserId", callerId); // the other person in the call
+        receiverNode.put("senderId", (byte) 2);
+        receiverNode.put("userId", receiverId);
+        receiverNode.put("otherUserId", callerId);
         ServerManager.sendToUser(receiverId, new Message(MessageType.STREAM_STARTED, receiverNode));
     }
 
     private void handleCallReject(JsonNode payload) throws Exception {
-        int callerId = payload.get("callerId").asInt();
+        int callerId = payload.path("callerId").asInt();
+        if (callerId <= 0 || !ServerManager.consumePendingDmCallForReject(user.getId(), callerId)) {
+            return;
+        }
 
         ServerEventBus.publish(EventKind.CALL_REJECT, user.getUsername(), "từ chối cuộc gọi từ #" + callerId);
 
@@ -656,11 +823,24 @@ public class ClientHandler implements Runnable {
     }
 
     private void handleGetChatHistory(JsonNode payload) throws Exception {
-        String type = payload.path("type").asText("DM");
+        String rawType = payload.path("type").asText("DM");
+        String type = "GROUP".equalsIgnoreCase(rawType) ? "GROUP" : "DM";
         // v1 gửi contextId, v2 gửi receiverId — nhận cả hai để không phá client cũ.
         int contextId = payload.hasNonNull("contextId")
                 ? payload.get("contextId").asInt()
                 : payload.path("receiverId").asInt();
+        if (contextId <= 0) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Invalid conversation")));
+            return;
+        }
+        ChannelItem groupChannel = null;
+        if ("GROUP".equals(type)) {
+            groupChannel = ChannelRepo.getChannel(contextId);
+            if (groupChannel == null || groupChannel.getGroupId() <= 0 || !isGroupMember(groupChannel.getGroupId())) {
+                sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("You are not a member of this group")));
+                return;
+            }
+        }
         List<ChatMessage> history = MessageRepo.getChatHistory(type, user.getId(), contextId);
 
         ServerEventBus.publish(EventKind.HISTORY_LOAD, user.getUsername(),
@@ -676,17 +856,16 @@ public class ClientHandler implements Runnable {
         sendMessage(new Message(MessageType.CHAT_HISTORY_RESP, resp));
 
         // If it's a GROUP and there's an active stream, notify the user so they can join/see the UI
-        if (type.equals("GROUP") && ServerManager.isStreamActive(contextId)) {
+        if ("GROUP".equals(type) && ServerManager.isStreamActive(contextId)) {
             String ip = ServerManager.getMulticastIpForChannel(contextId);
-            byte senderId = ServerManager.assignSenderId(contextId, user.getId());
             Map<Byte, String> streamers = ServerManager.getActiveStreamers(contextId);
             
             ObjectNode notifyNode = JsonUtil.createObjectNode();
             notifyNode.put("channelId", contextId);
-            notifyNode.put("groupId", contextId);
+            notifyNode.put("groupId", groupChannel.getGroupId());
             notifyNode.put("multicastIp", ip);
             notifyNode.put("multicastPort", 9999);
-            notifyNode.put("senderId", senderId);
+            notifyNode.put("senderId", 0);
             notifyNode.put("userId", -1); // -1 = join-existing-stream event; client joins as viewer only
             notifyNode.set("streamerNames", JsonUtil.valueToTree(streamers));
             
@@ -697,6 +876,10 @@ public class ClientHandler implements Runnable {
     private void handleGetFilesInContext(JsonNode payload) throws Exception {
         String contextType = payload.get("contextType").asText();
         int contextId = payload.get("contextId").asInt();
+        if (!"DM".equalsIgnoreCase(contextType) && !canAccessContext("GROUP", contextId)) {
+            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("You are not a member of this group")));
+            return;
+        }
         List<FileMetadata> files = FileRepo.getFilesInContext(contextType, user.getId(), contextId);
 
         ObjectNode resp = JsonUtil.createObjectNode();
@@ -726,14 +909,14 @@ public class ClientHandler implements Runnable {
 
         if ("DM".equals(normType)) {
             ServerManager.sendToUser(contextId, outMsg);
-        } else if (contextId == 1) {
-            ServerManager.broadcastExcluding(user.getId(), outMsg);
         } else {
             int groupId = ServerManager.getGroupIdForChannelCached(contextId);
-            if (groupId == 1) {
-                ServerManager.broadcastExcluding(user.getId(), outMsg);
-            } else {
-                for (int memberId : ServerManager.getGroupMembersCached(groupId)) {
+            if (groupId > 0) {
+                List<Integer> cachedMembers = ServerManager.getGroupMembersCached(groupId);
+                if (!cachedMembers.contains(user.getId())) {
+                    return;
+                }
+                for (int memberId : cachedMembers) {
                     if (memberId != user.getId()) {
                         ServerManager.sendToUser(memberId, outMsg);
                     }
@@ -757,8 +940,26 @@ public class ClientHandler implements Runnable {
         if (targetMsg == null || targetMsg.getSenderId() == user.getId()) {
             return;
         }
+        String checkCtxType = "DM".equalsIgnoreCase(targetMsg.getType()) ? "DM" : "GROUP";
+        if ("DM".equals(checkCtxType)) {
+            if (targetMsg.getReceiverId() != user.getId()) {
+                return;
+            }
+        } else if (!canAccessContext("GROUP", targetMsg.getReceiverId())) {
+            return;
+        }
 
         List<MessageReaction> updated = ReactionRepo.toggleReaction(messageId, user.getId(), reaction);
+        boolean added = false;
+        for (MessageReaction r : updated) {
+            if (r.getUserId() == user.getId() && reaction.equalsIgnoreCase(r.getReaction())) {
+                added = true;
+                break;
+            }
+        }
+        String reactorName = (user.getDisplayName() != null && !user.getDisplayName().isBlank())
+                ? user.getDisplayName() : user.getUsername();
+
         String ctxType = "DM".equalsIgnoreCase(targetMsg.getType()) ? "DM" : "GROUP";
         int ctxId = targetMsg.getReceiverId();
 
@@ -767,6 +968,10 @@ public class ClientHandler implements Runnable {
         notify.put("contextType", ctxType);
         notify.put("contextId", ctxId);
         notify.put("senderId", targetMsg.getSenderId());
+        notify.put("reactorId", user.getId());
+        notify.put("reactorName", reactorName);
+        notify.put("reaction", reaction);
+        notify.put("added", added);
         notify.set("reactions", JsonUtil.valueToTree(updated));
         Message outMsg = new Message(MessageType.MESSAGE_REACTION_NOTIFY, notify);
 
@@ -775,20 +980,47 @@ public class ClientHandler implements Runnable {
             if (targetMsg.getReceiverId() != targetMsg.getSenderId()) {
                 ServerManager.sendToUser(targetMsg.getReceiverId(), outMsg);
             }
-        } else if (ctxId == 1) {
-            ServerManager.broadcast(outMsg);
         } else {
             int groupId = ServerManager.getGroupIdForChannelCached(ctxId);
-            if (groupId == 1) {
-                ServerManager.broadcast(outMsg);
-            } else {
+            if (groupId > 0) {
+                notify.put("groupId", groupId);
                 List<Integer> members = ServerManager.getGroupMembersCached(groupId);
                 ServerManager.sendToUsers(members, outMsg);
                 if (!members.contains(user.getId())) {
                     sendMessage(outMsg);
                 }
+            } else {
+                sendMessage(outMsg);
             }
         }
+    }
+
+    private boolean isGroupMember(int groupId) throws Exception {
+        return groupId > 0 && user != null && GroupRepo.getMemberRole(groupId, user.getId()) != null;
+    }
+
+    private boolean canAccessContext(String contextType, int contextId) throws Exception {
+        if (user == null || contextId <= 0) {
+            return false;
+        }
+        if ("DM".equalsIgnoreCase(contextType)) {
+            return true;
+        }
+        ChannelItem channel = ChannelRepo.getChannel(contextId);
+        return channel != null && isGroupMember(channel.getGroupId());
+    }
+
+    public static String sanitizeFilename(String rawName) {
+        if (rawName == null) {
+            return "";
+        }
+        String normalized = rawName.replace('\\', '/').trim();
+        int slash = normalized.lastIndexOf('/');
+        String base = slash >= 0 ? normalized.substring(slash + 1) : normalized;
+        if (base.isEmpty() || ".".equals(base) || "..".equals(base) || base.contains("..")) {
+            return "";
+        }
+        return base;
     }
 
     private String displayName() {

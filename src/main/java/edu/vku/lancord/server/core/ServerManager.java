@@ -29,6 +29,10 @@ public class ServerManager {
 
     // RAM RoomState: channelId -> RoomState
     private static final Map<Integer, RoomState> activeRooms = new ConcurrentHashMap<>();
+    // Pending & active DM calls: "callerId:receiverId" -> expiresAtMs, "min_max" -> true
+    private static final Map<String, Long> pendingDmCalls = new ConcurrentHashMap<>();
+    private static final Map<String, Boolean> activeDmCalls = new ConcurrentHashMap<>();
+    private static final long DM_CALL_TIMEOUT_MS = 90_000L;
 
     // Cache nhẹ & rate limit cho Typing (giảm truy vấn DB và chống spam server)
     private static final long GROUP_CACHE_TTL_MS = 30_000L;
@@ -53,11 +57,17 @@ public class ServerManager {
     private static final Object streamLock = new Object();
 
     public static boolean registerUser(User user, ClientHandler handler) {
-        ClientHandler old = onlineUsers.put(user.getId(), handler);
-        if (old != null && old != handler) {
-            ServerEventBus.publish(EventKind.SESSION_REPLACED, user.getUsername(),
-                    "phiên cũ bị đá (từ " + old.getRemoteAddress() + ")");
-            old.closeQuietly();
+        synchronized (onlineUsers) {
+            ClientHandler existing = onlineUsers.get(user.getId());
+            if (existing != null && existing != handler) {
+                if (existing.isAlive()) {
+                    ServerEventBus.publish(EventKind.LOGIN_FAIL, user.getUsername(),
+                            "từ chối đăng nhập trùng (đang online tại " + existing.getRemoteAddress() + ")");
+                    return false;
+                }
+                existing.closeQuietly();
+            }
+            onlineUsers.put(user.getId(), handler);
         }
         broadcastOnlineUsers();
         return true;
@@ -70,6 +80,7 @@ public class ServerManager {
         }
         leaveAllRoomsForUser(userId);
         cleanupStreamState(userId);
+        cleanupDmCallsForUser(userId);
         cleanupTypingForUser(userId);
         User connected = handler.getUser();
         ServerEventBus.publish(EventKind.CLIENT_DISCONNECT,
@@ -111,6 +122,8 @@ public class ServerManager {
         groupMembersCache.clear();
         typingThrottleMap.clear();
         activeTypingKeys.clear();
+        pendingDmCalls.clear();
+        activeDmCalls.clear();
         synchronized (streamLock) {
             allocatedMulticastIps.clear();
             multicastPool.clear();
@@ -234,6 +247,61 @@ public class ServerManager {
         return activeRooms.get(channelId);
     }
 
+    public static String dmNamespaceKey(int userA, int userB) {
+        return "DM:" + Math.min(userA, userB) + "_" + Math.max(userA, userB);
+    }
+
+    public static void registerPendingDmCall(int callerId, int receiverId) {
+        pendingDmCalls.put(callerId + ":" + receiverId, System.currentTimeMillis() + DM_CALL_TIMEOUT_MS);
+    }
+
+    public static boolean consumePendingDmCall(int callerId, int receiverId, boolean accept) {
+        Long expires = pendingDmCalls.remove(callerId + ":" + receiverId);
+        if (expires == null || expires < System.currentTimeMillis()) {
+            return false;
+        }
+        if (accept) {
+            activeDmCalls.put(Math.min(callerId, receiverId) + "_" + Math.max(callerId, receiverId), Boolean.TRUE);
+        }
+        return true;
+    }
+
+    public static boolean consumePendingDmCallForReject(int actorId, int otherUserId) {
+        if (consumePendingDmCall(otherUserId, actorId, false)) {
+            return true;
+        }
+        return consumePendingDmCall(actorId, otherUserId, false);
+    }
+
+    public static boolean isActiveDmCall(int userA, int userB) {
+        if (userA <= 0 || userB <= 0 || userA == userB) {
+            return false;
+        }
+        String key = Math.min(userA, userB) + "_" + Math.max(userA, userB);
+        return Boolean.TRUE.equals(activeDmCalls.get(key));
+    }
+
+    public static void endActiveDmCall(int userA, int userB) {
+        if (userA <= 0 || userB <= 0) {
+            return;
+        }
+        String key = Math.min(userA, userB) + "_" + Math.max(userA, userB);
+        activeDmCalls.remove(key);
+        releaseMulticastIp("DM:" + key);
+    }
+
+    private static void cleanupDmCallsForUser(int userId) {
+        String u = String.valueOf(userId);
+        pendingDmCalls.keySet().removeIf(k -> k.startsWith(u + ":") || k.endsWith(":" + u));
+        for (String key : new ArrayList<>(activeDmCalls.keySet())) {
+            String[] parts = key.split("_");
+            if (parts.length == 2 && (parts[0].equals(u) || parts[1].equals(u))) {
+                activeDmCalls.remove(key);
+                releaseMulticastIp("DM:" + key);
+            }
+        }
+    }
+
     public static RoomState joinRoom(int channelId, int groupId, RoomParticipant participant) {
         synchronized (streamLock) {
             allocateMulticastIp("CH:" + channelId);
@@ -246,7 +314,7 @@ public class ServerManager {
             // Xoá participant cũ nếu có (re-join)
             state.getParticipants().removeIf(p -> p.getUserId() == participant.getUserId());
             state.getParticipants().add(participant);
-            return state;
+            return snapshotRoom(state);
         }
     }
 
@@ -256,7 +324,10 @@ public class ServerManager {
             if (state == null) {
                 return null;
             }
-            state.getParticipants().removeIf(p -> p.getUserId() == userId);
+            boolean removed = state.getParticipants().removeIf(p -> p.getUserId() == userId);
+            if (!removed) {
+                return snapshotRoom(state);
+            }
             if (state.getSharingUserId() == userId) {
                 state.setSharingUserId(0);
             }
@@ -270,7 +341,22 @@ public class ServerManager {
                 channelSenderIds.remove(channelId);
                 return null;
             }
-            return state;
+            return snapshotRoom(state);
+        }
+    }
+
+    public static boolean isUserInRoom(int channelId, int userId) {
+        synchronized (streamLock) {
+            RoomState state = activeRooms.get(channelId);
+            if (state == null) {
+                return false;
+            }
+            for (RoomParticipant p : state.getParticipants()) {
+                if (p.getUserId() == userId) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -278,43 +364,88 @@ public class ServerManager {
         synchronized (streamLock) {
             RoomState state = activeRooms.get(channelId);
             if (state == null) return null;
+            boolean found = false;
             for (RoomParticipant p : state.getParticipants()) {
                 if (p.getUserId() == userId) {
                     p.setCamOn(camOn);
                     p.setMicOn(micOn);
                     p.setSharing(sharing);
+                    found = true;
                     break;
                 }
+            }
+            if (!found) {
+                return null;
             }
             if (sharing) {
                 state.setSharingUserId(userId);
             } else if (state.getSharingUserId() == userId) {
                 state.setSharingUserId(0);
             }
-            return state;
+            return snapshotRoom(state);
         }
     }
 
-    public static void leaveAllRoomsForUser(int userId) {
-        List<Integer> channelIdsToNotify = new ArrayList<>();
+    private static RoomState snapshotRoom(RoomState state) {
+        List<RoomParticipant> copy = new ArrayList<>();
+        for (RoomParticipant p : state.getParticipants()) {
+            copy.add(new RoomParticipant(
+                    p.getUserId(), p.getUsername(), p.getDisplayName(),
+                    p.getSenderId(), p.isCamOn(), p.isMicOn(), p.isSharing()));
+        }
+        return new RoomState(state.getChannelId(), state.getGroupId(), copy, state.getSharingUserId());
+    }
+
+    public static void evictUserFromGroupRooms(int groupId, int userId) {
+        if (groupId <= 0 || userId <= 0) {
+            return;
+        }
+        List<Integer> channelIds = new ArrayList<>();
         synchronized (streamLock) {
             for (Map.Entry<Integer, RoomState> entry : activeRooms.entrySet()) {
-                boolean contains = entry.getValue().getParticipants().stream().anyMatch(p -> p.getUserId() == userId);
-                if (contains) {
-                    channelIdsToNotify.add(entry.getKey());
+                if (entry.getValue().getGroupId() == groupId) {
+                    for (RoomParticipant p : entry.getValue().getParticipants()) {
+                        if (p.getUserId() == userId) {
+                            channelIds.add(entry.getKey());
+                            break;
+                        }
+                    }
                 }
             }
         }
-        for (int chId : channelIdsToNotify) {
+        notifyUserLeftChannels(channelIds, groupId, userId);
+    }
+
+    public static void leaveAllRoomsForUser(int userId) {
+        Map<Integer, Integer> channelToGroup = new LinkedHashMap<>();
+        synchronized (streamLock) {
+            for (Map.Entry<Integer, RoomState> entry : activeRooms.entrySet()) {
+                for (RoomParticipant p : entry.getValue().getParticipants()) {
+                    if (p.getUserId() == userId) {
+                        channelToGroup.put(entry.getKey(), entry.getValue().getGroupId());
+                        break;
+                    }
+                }
+            }
+        }
+        for (Map.Entry<Integer, Integer> e : channelToGroup.entrySet()) {
+            notifyUserLeftChannels(List.of(e.getKey()), e.getValue(), userId);
+        }
+    }
+
+    private static void notifyUserLeftChannels(List<Integer> channelIds, int knownGroupId, int userId) {
+        for (int chId : channelIds) {
+            int groupId = knownGroupId > 0 ? knownGroupId : getGroupIdForChannelCached(chId);
             RoomState remaining = leaveRoom(chId, userId);
             try {
-                if (remaining != null) {
-                    broadcast(new Message(MessageType.ROOM_STATE, JsonUtil.valueToTree(remaining)));
-                } else {
-                    RoomState empty = new RoomState(chId, 0, new ArrayList<>(), 0);
-                    broadcast(new Message(MessageType.ROOM_STATE, JsonUtil.valueToTree(empty)));
+                RoomState payload = remaining != null ? remaining : new RoomState(chId, groupId, new ArrayList<>(), 0);
+                Message msg = new Message(MessageType.ROOM_STATE, JsonUtil.valueToTree(payload));
+                if (groupId > 0) {
+                    sendToUsers(GroupRepo.getGroupMembers(groupId), msg);
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                System.err.println("[ServerManager] notifyUserLeftChannels error: " + e.getMessage());
+            }
         }
     }
 
@@ -325,10 +456,21 @@ public class ServerManager {
             if (existing != null) {
                 return existing;
             }
-            byte newId = (byte) (senders.size() + 1);
-            senders.put(userId, newId);
-            return newId;
+            Set<Byte> used = new HashSet<>(senders.values());
+            for (int id = 1; id <= 127; id++) {
+                if (!used.contains((byte) id)) {
+                    byte newId = (byte) id;
+                    senders.put(userId, newId);
+                    return newId;
+                }
+            }
+            throw new IllegalStateException("No available senderId in channel " + channelId);
         }
+    }
+
+    public static Byte getAssignedSenderId(int channelId, int userId) {
+        Map<Integer, Byte> senders = channelSenderIds.get(channelId);
+        return senders != null ? senders.get(userId) : null;
     }
 
     public static void addActiveStreamer(int channelId, byte senderId, String username) {
@@ -367,11 +509,13 @@ public class ServerManager {
         }
         try {
             ChannelItem ch = ChannelRepo.getChannel(channelId);
-            int groupId = (ch != null && ch.getGroupId() > 0) ? ch.getGroupId() : channelId;
-            channelGroupCache.put(channelId, new CachedValue<>(groupId, now + GROUP_CACHE_TTL_MS));
+            int groupId = (ch != null && ch.getGroupId() > 0) ? ch.getGroupId() : 0;
+            if (groupId > 0) {
+                channelGroupCache.put(channelId, new CachedValue<>(groupId, now + GROUP_CACHE_TTL_MS));
+            }
             return groupId;
         } catch (Exception e) {
-            return channelId;
+            return 0;
         }
     }
 

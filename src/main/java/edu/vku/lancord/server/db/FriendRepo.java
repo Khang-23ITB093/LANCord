@@ -17,7 +17,9 @@ public class FriendRepo {
         String sql = "SELECT id, username, display_name, avatar_path FROM users " +
                 "WHERE (username LIKE ? OR display_name LIKE ?) AND id <> ? LIMIT 30";
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-            String wildcard = "%" + (query != null ? query.trim() : "") + "%";
+            String trimmed = query != null ? query.trim() : "";
+            String escaped = trimmed.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+            String wildcard = "%" + escaped + "%";
             stmt.setString(1, wildcard);
             stmt.setString(2, wildcard);
             stmt.setInt(3, excludeUserId);
@@ -35,9 +37,36 @@ public class FriendRepo {
         return list;
     }
 
-    public static FriendRequestItem sendRequest(int fromUserId, int toUserId) throws SQLException {
+    public static synchronized boolean isBlockedBetween(int userA, int userB) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
-        // Check if already friends or request pending
+        String sql = "SELECT 1 FROM friendships WHERE ((requester_id = ? AND addressee_id = ?) " +
+                "OR (requester_id = ? AND addressee_id = ?)) AND status = 'BLOCKED' LIMIT 1";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, userA);
+            stmt.setInt(2, userB);
+            stmt.setInt(3, userB);
+            stmt.setInt(4, userA);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    public static synchronized FriendRequestItem sendRequest(int fromUserId, int toUserId) throws SQLException {
+        if (fromUserId <= 0 || toUserId <= 0 || fromUserId == toUserId) {
+            return null;
+        }
+        Connection conn = DatabaseManager.getConnection();
+        // Kiểm tra người nhận tồn tại trước khi chèn khóa ngoại
+        try (PreparedStatement existsStmt = conn.prepareStatement("SELECT 1 FROM users WHERE id = ?")) {
+            existsStmt.setInt(1, toUserId);
+            try (ResultSet rs = existsStmt.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+            }
+        }
+        // Check if already friends or request pending or blocked in either direction
         String checkSql = "SELECT id, status FROM friendships WHERE (requester_id = ? AND addressee_id = ?) " +
                 "OR (requester_id = ? AND addressee_id = ?)";
         try (PreparedStatement stmt = conn.prepareStatement(checkSql)) {
@@ -63,6 +92,8 @@ public class FriendRepo {
                     reqId = rs.getInt(1);
                 }
             }
+        } catch (SQLIntegrityConstraintViolationException dup) {
+            return null;
         }
 
         // Load details for notify
@@ -85,17 +116,31 @@ public class FriendRepo {
         return null;
     }
 
+    public static int getRequestSenderId(int requestId) throws SQLException {
+        Connection conn = DatabaseManager.getConnection();
+        String sql = "SELECT requester_id FROM friendships WHERE id = ? AND status = 'PENDING'";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, requestId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt("requester_id");
+                }
+            }
+        }
+        return 0;
+    }
+
     public static boolean respondRequest(int requestId, int currentUserId, boolean accept) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
         if (accept) {
-            String sql = "UPDATE friendships SET status = 'ACCEPTED' WHERE id = ? AND addressee_id = ?";
+            String sql = "UPDATE friendships SET status = 'ACCEPTED' WHERE id = ? AND addressee_id = ? AND status = 'PENDING'";
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setInt(1, requestId);
                 stmt.setInt(2, currentUserId);
                 return stmt.executeUpdate() > 0;
             }
         } else {
-            String sql = "DELETE FROM friendships WHERE id = ? AND addressee_id = ?";
+            String sql = "DELETE FROM friendships WHERE id = ? AND addressee_id = ? AND status = 'PENDING'";
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setInt(1, requestId);
                 stmt.setInt(2, currentUserId);
@@ -170,5 +215,15 @@ public class FriendRepo {
             }
         }
         return list;
+    }
+
+    public static boolean cancelRequest(int fromUserId, int toUserId) throws SQLException {
+        Connection conn = DatabaseManager.getConnection();
+        String sql = "DELETE FROM friendships WHERE requester_id = ? AND addressee_id = ? AND status = 'PENDING'";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, fromUserId);
+            stmt.setInt(2, toUserId);
+            return stmt.executeUpdate() > 0;
+        }
     }
 }

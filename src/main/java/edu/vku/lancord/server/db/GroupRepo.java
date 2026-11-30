@@ -8,6 +8,43 @@ import java.util.List;
 
 public class GroupRepo {
 
+    public static class MembershipInfo {
+        public final String role;
+        public final String status;
+
+        public MembershipInfo(String role, String status) {
+            this.role = role;
+            this.status = status;
+        }
+
+        public boolean isActive() {
+            return "ACTIVE".equalsIgnoreCase(status);
+        }
+
+        public boolean isPending() {
+            return "PENDING".equalsIgnoreCase(status);
+        }
+
+        public boolean isBanned() {
+            return "BANNED".equalsIgnoreCase(status);
+        }
+    }
+
+    public static MembershipInfo getMembershipInfo(int groupId, int userId) throws SQLException {
+        Connection conn = DatabaseManager.getConnection();
+        String sql = "SELECT role, status FROM group_members WHERE group_id = ? AND user_id = ?";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, groupId);
+            stmt.setInt(2, userId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return new MembershipInfo(rs.getString("role"), rs.getString("status"));
+                }
+            }
+        }
+        return null;
+    }
+
     public static Group createGroup(String name, int createdBy) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
         String sql = "INSERT INTO chat_groups (name, created_by, join_policy, is_public) VALUES (?, ?, 'OPEN', 1)";
@@ -29,8 +66,16 @@ public class GroupRepo {
         return null;
     }
 
-    public static void addUserToGroup(int groupId, int userId) throws SQLException {
-        addMemberWithRole(groupId, userId, "MEMBER", "ACTIVE");
+    public static synchronized void addUserToGroup(int groupId, int userId) throws SQLException {
+        Connection conn = DatabaseManager.getConnection();
+        // Chỉ thêm thành viên mới hoặc duyệt PENDING -> ACTIVE; không hạ cấp OWNER/ADMIN và không tự gỡ BANNED.
+        String sql = "INSERT INTO group_members (group_id, user_id, role, status) VALUES (?, ?, 'MEMBER', 'ACTIVE') " +
+                "ON DUPLICATE KEY UPDATE status = IF(status = 'PENDING', 'ACTIVE', status)";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, groupId);
+            stmt.setInt(2, userId);
+            stmt.executeUpdate();
+        }
     }
 
     public static void addMemberWithRole(int groupId, int userId, String role, String status) throws SQLException {
@@ -68,11 +113,14 @@ public class GroupRepo {
         sb.append("SELECT g.id, g.name, g.description, g.avatar_path, g.join_policy, g.is_public, ");
         sb.append("(SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = g.id AND gm.status = 'ACTIVE') AS member_count, ");
         sb.append("(SELECT COUNT(*) FROM channels c WHERE c.group_id = g.id AND c.kind = 'ROOM') AS room_count, ");
-        sb.append("(SELECT role FROM group_members gm2 WHERE gm2.group_id = g.id AND gm2.user_id = ? AND gm2.status = 'ACTIVE') AS my_role ");
+        sb.append("(SELECT role FROM group_members gm2 WHERE gm2.group_id = g.id AND gm2.user_id = ? AND gm2.status = 'ACTIVE') AS my_role, ");
+        sb.append("(SELECT status FROM group_members gm3 WHERE gm3.group_id = g.id AND gm3.user_id = ?) AS my_status ");
         sb.append("FROM chat_groups g WHERE 1=1 ");
 
         if (onlyPublic) {
             sb.append("AND g.is_public = 1 ");
+        } else {
+            sb.append("AND (g.is_public = 1 OR EXISTS (SELECT 1 FROM group_members gm_vis WHERE gm_vis.group_id = g.id AND gm_vis.user_id = ? AND gm_vis.status = 'ACTIVE')) ");
         }
         if (query != null && !query.trim().isEmpty()) {
             sb.append("AND (g.name LIKE ? OR g.description LIKE ?) ");
@@ -82,15 +130,27 @@ public class GroupRepo {
         try (PreparedStatement stmt = conn.prepareStatement(sb.toString())) {
             int p = 1;
             stmt.setInt(p++, currentUserId);
+            stmt.setInt(p++, currentUserId);
+            if (!onlyPublic) {
+                stmt.setInt(p++, currentUserId);
+            }
             if (query != null && !query.trim().isEmpty()) {
-                String pattern = "%" + query.trim() + "%";
+                String escaped = query.trim()
+                        .replace("\\", "\\\\")
+                        .replace("%", "\\%")
+                        .replace("_", "\\_");
+                String pattern = "%" + escaped + "%";
                 stmt.setString(p++, pattern);
                 stmt.setString(p++, pattern);
             }
             try (ResultSet rs = stmt.executeQuery()) {
                 while (rs.next()) {
                     String role = rs.getString("my_role");
-                    String membership = role != null ? role : "NONE";
+                    String status = rs.getString("my_status");
+                    String membership = role != null
+                            ? role
+                            : ("PENDING".equalsIgnoreCase(status) ? "PENDING"
+                            : ("BANNED".equalsIgnoreCase(status) ? "BANNED" : "NONE"));
                     list.add(new GroupSummary(
                             rs.getInt("id"),
                             rs.getString("name"),
@@ -111,20 +171,26 @@ public class GroupRepo {
     public static GroupDetail getGroupDetail(int groupId, int currentUserId) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
         String sql = "SELECT g.id, g.name, g.description, g.avatar_path, g.join_policy, g.is_public, g.created_by, " +
-                "u.username AS owner_name, " +
+                "COALESCE(NULLIF(u.display_name, ''), u.username) AS owner_name, u.avatar_path AS owner_avatar_path, " +
                 "(SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = g.id AND gm.status = 'ACTIVE') AS member_count, " +
                 "(SELECT COUNT(*) FROM channels c WHERE c.group_id = g.id AND c.kind = 'ROOM') AS room_count, " +
-                "(SELECT role FROM group_members gm2 WHERE gm2.group_id = g.id AND gm2.user_id = ? AND gm2.status = 'ACTIVE') AS my_role " +
+                "(SELECT role FROM group_members gm2 WHERE gm2.group_id = g.id AND gm2.user_id = ? AND gm2.status = 'ACTIVE') AS my_role, " +
+                "(SELECT status FROM group_members gm3 WHERE gm3.group_id = g.id AND gm3.user_id = ?) AS my_status " +
                 "FROM chat_groups g " +
                 "LEFT JOIN users u ON g.created_by = u.id " +
                 "WHERE g.id = ?";
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, currentUserId);
-            stmt.setInt(2, groupId);
+            stmt.setInt(2, currentUserId);
+            stmt.setInt(3, groupId);
             try (ResultSet rs = stmt.executeQuery()) {
                 if (rs.next()) {
                     String role = rs.getString("my_role");
-                    String membership = role != null ? role : "NONE";
+                    String status = rs.getString("my_status");
+                    String membership = role != null
+                            ? role
+                            : ("PENDING".equalsIgnoreCase(status) ? "PENDING"
+                            : ("BANNED".equalsIgnoreCase(status) ? "BANNED" : "NONE"));
                     List<ChannelItem> channels = ChannelRepo.getChannels(groupId);
                     return new GroupDetail(
                             rs.getInt("id"),
@@ -138,6 +204,7 @@ public class GroupRepo {
                             membership,
                             rs.getInt("created_by"),
                             rs.getString("owner_name"),
+                            rs.getString("owner_avatar_path"),
                             channels
                     );
                 }
@@ -152,7 +219,7 @@ public class GroupRepo {
         String sql = "SELECT gm.user_id, u.username, u.display_name, u.avatar_path, gm.role, gm.status, gm.joined_at " +
                 "FROM group_members gm " +
                 "JOIN users u ON gm.user_id = u.id " +
-                "WHERE gm.group_id = ? " +
+                "WHERE gm.group_id = ? AND gm.status = 'ACTIVE' " +
                 "ORDER BY CASE gm.role WHEN 'OWNER' THEN 1 WHEN 'ADMIN' THEN 2 ELSE 3 END, u.username ASC";
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, groupId);
@@ -176,11 +243,13 @@ public class GroupRepo {
 
     public static void updateGroupSettings(int groupId, String name, String desc, String policy, boolean isPublic, String avatarPath) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
-        String sql = "UPDATE chat_groups SET name = ?, description = ?, join_policy = ?, is_public = ?, avatar_path = ? WHERE id = ?";
+        String safePolicy = ("APPROVAL".equalsIgnoreCase(policy) || "INVITE_ONLY".equalsIgnoreCase(policy))
+                ? policy.toUpperCase() : "OPEN";
+        String sql = "UPDATE chat_groups SET name = ?, description = ?, join_policy = ?, is_public = ?, avatar_path = COALESCE(?, avatar_path) WHERE id = ?";
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, name);
             stmt.setString(2, desc);
-            stmt.setString(3, policy != null ? policy : "OPEN");
+            stmt.setString(3, safePolicy);
             stmt.setBoolean(4, isPublic);
             stmt.setString(5, avatarPath);
             stmt.setInt(6, groupId);
@@ -188,8 +257,59 @@ public class GroupRepo {
         }
     }
 
-    public static void requestJoin(int groupId, int userId) throws SQLException {
-        addMemberWithRole(groupId, userId, "MEMBER", "PENDING");
+    public static synchronized boolean requestJoin(int groupId, int userId) throws SQLException {
+        if (getMembershipInfo(groupId, userId) != null) {
+            return false;
+        }
+        Connection conn = DatabaseManager.getConnection();
+        String sql = "INSERT IGNORE INTO group_members (group_id, user_id, role, status) VALUES (?, ?, 'MEMBER', 'PENDING')";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, groupId);
+            stmt.setInt(2, userId);
+            return stmt.executeUpdate() > 0;
+        }
+    }
+
+    public static boolean cancelJoinRequest(int groupId, int userId) throws SQLException {
+        Connection conn = DatabaseManager.getConnection();
+        String sql = "DELETE FROM group_members WHERE group_id = ? AND user_id = ? AND status = 'PENDING'";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, groupId);
+            stmt.setInt(2, userId);
+            return stmt.executeUpdate() > 0;
+        }
+    }
+
+    public static List<Integer> getGroupManagers(int groupId) throws SQLException {
+        List<Integer> ids = new ArrayList<>();
+        Connection conn = DatabaseManager.getConnection();
+        String sql = "SELECT user_id FROM group_members WHERE group_id = ? AND status = 'ACTIVE' AND role IN ('OWNER', 'ADMIN')";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, groupId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    ids.add(rs.getInt("user_id"));
+                }
+            }
+        }
+        return ids;
+    }
+
+    public static int countPendingJoinRequestsForManager(int userId) throws SQLException {
+        Connection conn = DatabaseManager.getConnection();
+        String sql = "SELECT COUNT(*) FROM group_members gm " +
+                "JOIN group_members my ON gm.group_id = my.group_id " +
+                "WHERE my.user_id = ? AND my.status = 'ACTIVE' AND my.role IN ('OWNER', 'ADMIN') " +
+                "AND gm.status = 'PENDING'";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, userId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
+            }
+        }
+        return 0;
     }
 
     public static List<JoinRequestItem> getJoinRequests(int groupId) throws SQLException {
@@ -238,7 +358,7 @@ public class GroupRepo {
 
     public static boolean kickMember(int groupId, int userId) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
-        String sql = "DELETE FROM group_members WHERE group_id = ? AND user_id = ?";
+        String sql = "DELETE FROM group_members WHERE group_id = ? AND user_id = ? AND status = 'ACTIVE' AND role <> 'OWNER'";
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, groupId);
             stmt.setInt(2, userId);
@@ -247,7 +367,13 @@ public class GroupRepo {
     }
 
     public static boolean leaveGroup(int groupId, int userId) throws SQLException {
-        return kickMember(groupId, userId);
+        Connection conn = DatabaseManager.getConnection();
+        String sql = "DELETE FROM group_members WHERE group_id = ? AND user_id = ? AND status = 'ACTIVE' AND role <> 'OWNER'";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, groupId);
+            stmt.setInt(2, userId);
+            return stmt.executeUpdate() > 0;
+        }
     }
 
     public static String getMemberRole(int groupId, int userId) throws SQLException {

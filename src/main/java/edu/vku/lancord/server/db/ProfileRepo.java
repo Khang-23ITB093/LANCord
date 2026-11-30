@@ -78,9 +78,24 @@ public class ProfileRepo {
         }
     }
 
+    public static boolean isAvatarFileId(int fileId) throws SQLException {
+        if (fileId <= 0) {
+            return false;
+        }
+        Connection conn = DatabaseManager.getConnection();
+        String sql = "SELECT 1 FROM users WHERE avatar_path = ? LIMIT 1";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, "avatar-file:" + fileId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     public static User findByEmail(String email) throws SQLException {
         Connection conn = DatabaseManager.getConnection();
-        String sql = "SELECT id, username, display_name, avatar_path, email, email_verified, created_at FROM users WHERE email = ?";
+        String sql = "SELECT id, username, display_name, avatar_path, email, email_verified, created_at " +
+                "FROM users WHERE email = ? AND email IS NOT NULL AND email_verified = 1";
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, email);
             try (ResultSet rs = stmt.executeQuery()) {

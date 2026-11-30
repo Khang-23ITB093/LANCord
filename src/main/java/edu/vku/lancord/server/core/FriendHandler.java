@@ -42,8 +42,38 @@ public class FriendHandler {
             if (targetHandler != null) {
                 targetHandler.sendMessage(new Message(MessageType.FRIEND_REQUEST_NOTIFY, JsonUtil.valueToTree(item)));
             }
+            handleFriendList(client, payload);
             ServerEventBus.publish(EventKind.SERVER_START, client.getUser().getUsername(),
                     "Sent friend request to userId #" + toUserId);
+        } else {
+            client.sendMessage(new Message(MessageType.ERROR,
+                    JsonUtil.valueToTree("Cannot send friend request (already friends, pending, or blocked)")));
+        }
+    }
+
+    public static void handleFriendRequestCancel(ClientHandler client, JsonNode payload) throws Exception {
+        int toUserId = payload.hasNonNull("userId") ? payload.get("userId").asInt() : 0;
+        if (toUserId <= 0) {
+            client.sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Invalid target user ID")));
+            return;
+        }
+        boolean cancelled = FriendRepo.cancelRequest(client.getUser().getId(), toUserId);
+        if (cancelled) {
+            ServerEventBus.publish(EventKind.SERVER_START, client.getUser().getUsername(),
+                    "Cancelled friend request to userId #" + toUserId);
+            handleFriendList(client, payload);
+            ClientHandler targetHandler = ServerManager.getHandler(toUserId);
+            if (targetHandler != null) {
+                ObjectNode notify = JsonUtil.createObjectNode();
+                notify.put("cancelled", true);
+                notify.put("fromUserId", client.getUser().getId());
+                targetHandler.sendMessage(new Message(MessageType.FRIEND_REQUEST_NOTIFY, notify));
+                handleFriendList(targetHandler, payload);
+            }
+        } else {
+            client.sendMessage(new Message(MessageType.ERROR,
+                    JsonUtil.valueToTree("Friend request was already handled or cancelled")));
+            handleFriendList(client, payload);
         }
     }
 
@@ -51,10 +81,22 @@ public class FriendHandler {
         int requestId = payload.hasNonNull("requestId") ? payload.get("requestId").asInt() : 0;
         boolean accept = payload.hasNonNull("accept") && payload.get("accept").asBoolean();
 
+        int requesterId = FriendRepo.getRequestSenderId(requestId);
         boolean updated = FriendRepo.respondRequest(requestId, client.getUser().getId(), accept);
         if (updated) {
             ServerEventBus.publish(EventKind.SERVER_START, client.getUser().getUsername(),
                     (accept ? "Accepted" : "Declined") + " friend request #" + requestId);
+            handleFriendList(client, payload);
+            if (requesterId > 0) {
+                ClientHandler requesterHandler = ServerManager.getHandler(requesterId);
+                if (requesterHandler != null) {
+                    handleFriendList(requesterHandler, payload);
+                }
+            }
+        } else {
+            client.sendMessage(new Message(MessageType.ERROR,
+                    JsonUtil.valueToTree("Friend request was cancelled or no longer exists")));
+            handleFriendList(client, payload);
         }
     }
 

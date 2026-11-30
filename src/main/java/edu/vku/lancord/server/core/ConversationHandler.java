@@ -2,12 +2,15 @@ package edu.vku.lancord.server.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.vku.lancord.common.model.ChannelItem;
 import edu.vku.lancord.common.model.ConversationItem;
 import edu.vku.lancord.common.model.ReadReceipt;
 import edu.vku.lancord.common.protocol.JsonUtil;
 import edu.vku.lancord.common.protocol.Message;
 import edu.vku.lancord.common.protocol.MessageType;
+import edu.vku.lancord.server.db.ChannelRepo;
 import edu.vku.lancord.server.db.ConversationReadRepo;
+import edu.vku.lancord.server.db.GroupRepo;
 
 import java.sql.Timestamp;
 import java.util.List;
@@ -20,7 +23,10 @@ public class ConversationHandler {
     public static void handleGetConversations(ClientHandler client, JsonNode payload) throws Exception {
         int userId = client.getUser().getId();
         List<ConversationItem> convs = ConversationReadRepo.getConversations(userId);
-        int totalUnread = ConversationReadRepo.getTotalUnread(userId);
+        int totalUnread = 0;
+        for (ConversationItem item : convs) {
+            totalUnread += item.getUnreadCount();
+        }
 
         ObjectNode resp = JsonUtil.createObjectNode();
         resp.set("conversations", JsonUtil.valueToTree(convs));
@@ -30,9 +36,25 @@ public class ConversationHandler {
 
     public static void handleMarkRead(ClientHandler client, JsonNode payload) throws Exception {
         int userId = client.getUser().getId();
-        String contextType = payload.hasNonNull("contextType") ? payload.get("contextType").asText() : "DM";
-        int contextId = payload.hasNonNull("contextId") ? payload.get("contextId").asInt() : 0;
-        int lastMessageId = payload.hasNonNull("lastMessageId") ? payload.get("lastMessageId").asInt() : 0;
+        String rawType = payload != null ? payload.path("contextType").asText("DM") : "DM";
+        String contextType = "GROUP".equalsIgnoreCase(rawType) ? "GROUP" : "DM";
+        int contextId = payload != null ? payload.path("contextId").asInt(0) : 0;
+        int lastMessageId = payload != null ? payload.path("lastMessageId").asInt(0) : 0;
+
+        if (contextId <= 0 || lastMessageId <= 0) {
+            return;
+        }
+        if ("DM".equals(contextType)) {
+            if (contextId == userId) {
+                return;
+            }
+        } else {
+            ChannelItem ch = ChannelRepo.getChannel(contextId);
+            if (ch == null || ch.getGroupId() <= 0 || GroupRepo.getMemberRole(ch.getGroupId(), userId) == null) {
+                client.sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("You are not a member of this group")));
+                return;
+            }
+        }
 
         ConversationReadRepo.markRead(userId, contextType, contextId, lastMessageId);
 
@@ -47,14 +69,12 @@ public class ConversationHandler {
             }
         } else if ("GROUP".equalsIgnoreCase(contextType) && contextId > 0) {
             int groupId = ServerManager.getGroupIdForChannelCached(contextId);
-            List<Integer> members = groupId == 1 ? List.of() : ServerManager.getGroupMembersCached(groupId);
-            ReadReceipt receipt = new ReadReceipt(
-                    "GROUP", contextId, userId, lastMessageId, new Timestamp(System.currentTimeMillis())
-            );
-            Message msg = new Message(MessageType.READ_RECEIPT, JsonUtil.valueToTree(receipt));
-            if (contextId == 1 || groupId == 1) {
-                ServerManager.broadcastExcluding(userId, msg);
-            } else {
+            if (groupId > 0) {
+                List<Integer> members = ServerManager.getGroupMembersCached(groupId);
+                ReadReceipt receipt = new ReadReceipt(
+                        "GROUP", contextId, userId, lastMessageId, new Timestamp(System.currentTimeMillis())
+                );
+                Message msg = new Message(MessageType.READ_RECEIPT, JsonUtil.valueToTree(receipt));
                 for (int memberId : members) {
                     if (memberId != userId) {
                         ServerManager.sendToUser(memberId, msg);
@@ -92,6 +112,29 @@ public class ConversationHandler {
                     peer.sendMessage(new Message(MessageType.UNREAD_UPDATE, update));
                 } catch (Exception e) {
                     System.err.println("[ConversationHandler] Failed to update unread: " + e.getMessage());
+                }
+            }
+        } else if ("GROUP".equalsIgnoreCase(contextType) && receiverId > 0) {
+            int groupId = ServerManager.getGroupIdForChannelCached(receiverId);
+            if (groupId <= 0) {
+                return;
+            }
+            for (int memberId : ServerManager.getGroupMembersCached(groupId)) {
+                if (memberId == senderId) {
+                    continue;
+                }
+                ClientHandler memberHandler = ServerManager.getHandler(memberId);
+                if (memberHandler != null) {
+                    try {
+                        int unread = ConversationReadRepo.getUnreadCount(memberId, "GROUP", receiverId);
+                        ObjectNode update = JsonUtil.createObjectNode();
+                        update.put("contextType", "GROUP");
+                        update.put("contextId", receiverId);
+                        update.put("unreadCount", unread);
+                        memberHandler.sendMessage(new Message(MessageType.UNREAD_UPDATE, update));
+                    } catch (Exception e) {
+                        System.err.println("[ConversationHandler] Failed to update group unread: " + e.getMessage());
+                    }
                 }
             }
         }
