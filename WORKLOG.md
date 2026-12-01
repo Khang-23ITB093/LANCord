@@ -888,3 +888,24 @@ next:
   1. Người dùng có thể chạy trực tiếp `java -jar target\LANCord.jar` (mở UI v2) hoặc `java -jar target\LANCord.jar server` (mở Server Console), và push lên `origin` khi sẵn sàng.
 verify: `.\mvnw.cmd clean package` = BUILD SUCCESS (168 source files, 0 new warnings); `ServerLogicSelfCheck` = 18/18 PASS (0 failures); `SecurityAndLogicSelfCheck` = 17/17 PASS (0 failures); `ServerConsoleVisualCheck` = 9/9 PASS (0 failures); `ComposerVisualCheck` = 4/4 PASS-CHECK (0 failures); `java -jar target\LANCord.jar` khởi chạy JavaFX UI v2 cleanly (PlatformImpl startup, 0 exceptions).
 ngoài-repo: none
+
+
+## antigravity · 2026-12-01T16:22+07:00 · task: update-readme-with-screenshots
+status: in-progress
+doing: Cập nhật README.md theo chuẩn GitHub hiện đại (tra cứu Best-README-Template & semantic markdown), copy ảnh chụp Client UI & Server Admin Console vào docs/screenshots/ để hiển thị trên GitHub.
+files: README.md, docs/screenshots/*.png, PROGRESS.md, WORKLOG.md
+next:
+  1. Copy 10 ảnh Client UI từ build/ui-shots/ và 1 ảnh Server Admin Console vào docs/screenshots/
+  2. Viết lại README.md đầy đủ tính năng, kiến trúc, hướng dẫn cài đặt, ảnh giao diện
+  3. Verify đường dẫn ảnh, git status, cập nhật WORKLOG done & PROGRESS.md
+verify: chưa chạy
+ngoài-repo: none
+
+
+## antigravity · 2026-12-01T16:23+07:00 · task: update-readme-with-screenshots
+status: done
+doing: Hoàn thành cập nhật README.md theo chuẩn GitHub hiện đại (badges, mục lục, giới thiệu, công nghệ, tính năng đã hoàn thiện, kiến trúc, hướng dẫn cài đặt & chạy, checklist LAN, self-checks) và nhúng 11 ảnh giao diện (10 Client UI + 1 Server Admin Console) trong docs/screenshots/.
+files: README.md, docs/screenshots/*.png (11 ảnh), PROGRESS.md, WORKLOG.md
+next: Người dùng kiểm tra giao diện README.md và yêu cầu commit/push khi sẵn sàng.
+verify: Đã kiểm tra 11/11 đường dẫn `docs/screenshots/*.png` trong README.md tồn tại (Test-Path = True); `git status --short` sạch (`M README.md`, `M WORKLOG.md`, `M PROGRESS.md`, `?? docs/screenshots/`). Chỉ sửa tài liệu/ảnh, không sửa code Java.
+ngoài-repo: none
