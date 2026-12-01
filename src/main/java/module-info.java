@@ -24,12 +24,6 @@ module edu.vku.lancord {
     exports edu.vku.lancord.client;
     opens  edu.vku.lancord.client to javafx.fxml;
 
-    exports edu.vku.lancord.client.ui;
-    opens  edu.vku.lancord.client.ui to javafx.fxml;
-
-    exports edu.vku.lancord.client.ui.components;
-    opens  edu.vku.lancord.client.ui.components to javafx.fxml;
-
     // ─── Client UI v2 packages ─────────────────────────────────────────────────
     exports edu.vku.lancord.client.ui.v2.api;
     exports edu.vku.lancord.client.ui.v2.auth;

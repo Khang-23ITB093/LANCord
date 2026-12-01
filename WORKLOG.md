@@ -858,3 +858,33 @@ files: components.css, SecurityAndLogicSelfCheck.java, ClientHandler.java, Serve
 next: 1) Người dùng mở server GUI (`java -jar target\LANCord.jar server`) và client v2 để nghiệm thu thực tế trên LAN, sau đó yêu cầu commit/push nếu muốn.
 verify: `.\mvnw.cmd clean package` = BUILD SUCCESS (12.402 s, 177 source files); `ServerLogicSelfCheck` = 18/18 PASS; `ServerConsoleVisualCheck` = 9/9 PASS (0 CSS warnings, snapshot UI thật + TXT/CSV roundtrip + ip:port); `SecurityAndLogicSelfCheck` = 17/17 PASS (bao gồm `.group-card:hover` 0 ClassCastException); `ComposerVisualCheck` = 4/4 PASS-CHECK; `codegraph sync` = Done (9 files, 630 nodes).
 ngoài-repo: none
+
+
+## antigravity · 2026-11-30T23:34+07:00 · task: remove-legacy-ui-v1
+status: in-progress
+doing: Gỡ bỏ hoàn toàn UI v1 không còn dùng (controllers, components, FXMLs, discord-theme.css, run-client-v1.bat) và cập nhật entrypoint ClientMain, Launcher, module-info.java để UI v2 là giao diện duy nhất.
+files: .agents/context/architecture.md, module-info.java, ClientMain.java, Launcher.java, PROGRESS.md, WORKLOG.md; xoá 18 file UI v1 (LoginController, MainController, 7 lớp client/ui/components, 7 FXML v1, discord-theme.css, run-client-v1.bat)
+next: 1) Xoá 18 file UI v1 2) Cập nhật ClientMain, Launcher, module-info.java 3) Build & chạy 4 self-checks + verify java -jar target\LANCord.jar 4) Ghi WORKLOG done + PROGRESS + commit trên main
+verify: chưa chạy
+ngoài-repo: none
+
+## antigravity · 2026-11-30T23:36+07:00 · task: remove-legacy-ui-v1
+status: broken
+doing: Đang hỏng — đừng build rồi kết luận xong. Đã commit phần Admin Console/CSS (`bc6b005` trên `main`), ghi ADR #34, và cập nhật `ClientMain.java`, `Launcher.java`, `module-info.java`; nhưng lệnh `git rm` 18 file UI v1 bị timeout xác nhận quyền từ người dùng nên các file UI v1 vẫn còn trên đĩa và gây lỗi biên dịch vì tham chiếu `ClientMain.getDownloadDir()` / `ClientMain.switchScene()`.
+files: đã commit `bc6b005` (Admin Console + CSS fix); đang sửa chưa commit: `.agents/context/architecture.md`, `ClientMain.java`, `Launcher.java`, `module-info.java`, `WORKLOG.md`
+next:
+  1. Xoá 18 file UI v1 đã liệt kê ở block trên (`git rm` 9 file Java UI v1, 8 file FXML/CSS UI v1, `run-client-v1.bat`).
+  2. Chạy `.\mvnw.cmd clean package` + 4 self-check (`ServerLogicSelfCheck`, `SecurityAndLogicSelfCheck`, `ServerConsoleVisualCheck`, `ComposerVisualCheck`) + verify `java -jar target\LANCord.jar`.
+  3. Ghi block `status: done` vào `WORKLOG.md`, cập nhật `PROGRESS.md`, và commit phần gỡ UI v1 lên `main`.
+verify: `.\mvnw.cmd -q compile` FAIL (13 lỗi `cannot find symbol: getDownloadDir()/switchScene()` trong `LoginController`, `MainController`, `Chat*MessageController` vì 18 file UI v1 chưa được xoá).
+ngoài-repo: none
+
+
+## antigravity · 2026-11-30T23:39+07:00 · task: remove-legacy-ui-v1
+status: done
+doing: Gỡ bỏ hoàn toàn 18 file UI v1 không còn dùng và cấu hình UI v2 làm giao diện client duy nhất trên `main`.
+files: sửa `.agents/context/architecture.md` (ADR #34), `ClientMain.java`, `Launcher.java`, `module-info.java`, `PROGRESS.md`, `WORKLOG.md`; xoá 18 file UI v1 (`LoginController.java`, `MainController.java`, 7 lớp `client/ui/components/*`, `login.fxml`, `main.fxml`, 5 FXML `client/ui/components/*`, `discord-theme.css`, `run-client-v1.bat`)
+next:
+  1. Người dùng có thể chạy trực tiếp `java -jar target\LANCord.jar` (mở UI v2) hoặc `java -jar target\LANCord.jar server` (mở Server Console), và push lên `origin` khi sẵn sàng.
+verify: `.\mvnw.cmd clean package` = BUILD SUCCESS (168 source files, 0 new warnings); `ServerLogicSelfCheck` = 18/18 PASS (0 failures); `SecurityAndLogicSelfCheck` = 17/17 PASS (0 failures); `ServerConsoleVisualCheck` = 9/9 PASS (0 failures); `ComposerVisualCheck` = 4/4 PASS-CHECK (0 failures); `java -jar target\LANCord.jar` khởi chạy JavaFX UI v2 cleanly (PlatformImpl startup, 0 exceptions).
+ngoài-repo: none

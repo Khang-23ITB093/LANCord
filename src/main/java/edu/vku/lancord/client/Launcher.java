@@ -8,8 +8,7 @@ package edu.vku.lancord.client;
  * bị lỗi mô-đun JavaFX trên Java 17+.
  * <ul>
  *   <li>{@code server} — Mở Server Console.</li>
- *   <li>{@code v2} / {@code client-v2} / {@code --ui-v2} — Mở Client UI v2 (Zalo Light).</li>
- *   <li>Không đối số — Mặc định mở Client UI v1 (hoặc UI v2 nếu có -Dlancord.ui=v2).</li>
+ *   <li>Mặc định (không đối số hoặc cờ client) — Mở Client UI v2 (Zalo Light).</li>
  * </ul>
  */
 public class Launcher {
@@ -19,19 +18,7 @@ public class Launcher {
             return;
         }
 
-        boolean isV2 = "v2".equalsIgnoreCase(System.getProperty("lancord.ui"));
-        if (args.length > 0) {
-            String first = args[0].toLowerCase();
-            if ("v2".equals(first) || "client-v2".equals(first) || "ui-v2".equals(first) || "--ui-v2".equals(first) || "--v2".equals(first)) {
-                isV2 = true;
-            }
-        }
-
-        if (isV2) {
-            System.setProperty("lancord.ui", "v2");
-            ClientV2App.main(args);
-        } else {
-            ClientMain.main(args);
-        }
+        System.setProperty("lancord.ui", "v2");
+        ClientMain.main(args);
     }
 }
