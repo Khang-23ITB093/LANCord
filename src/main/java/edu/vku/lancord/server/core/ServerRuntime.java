@@ -71,7 +71,7 @@ public class ServerRuntime {
             throw new IOException("Port phải trong khoảng " + MIN_PORT + "–" + MAX_PORT + " (nhận được " + requestedPort + ")");
         }
         try {
-            serverSocket = TlsConfig.createServerSocket(requestedPort);
+            serverSocket = new ServerSocket(requestedPort);
         } catch (BindException e) {
             throw new IOException("Port " + requestedPort + " đang bị chiếm hoặc không được phép mở", e);
         }
@@ -83,14 +83,8 @@ public class ServerRuntime {
         acceptThread.setDaemon(true);
         acceptThread.start();
 
-        String tlsNote = "";
-        if (TlsConfig.isTlsEnabled()) {
-            String fp = TlsConfig.getLastFingerprintSha256();
-            String shortFp = fp.length() > 23 ? fp.substring(0, 23) + "..." : fp;
-            tlsNote = " · TLS SHA-256=" + shortFp;
-        }
         ServerEventBus.publish(EventKind.SERVER_START, "server",
-                "port " + port + " · tối đa " + MAX_CLIENTS + " client" + tlsNote);
+                "port " + port + " · tối đa " + MAX_CLIENTS + " client");
     }
 
     private void acceptLoop() {

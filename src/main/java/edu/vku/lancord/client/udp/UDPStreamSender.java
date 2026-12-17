@@ -1,13 +1,9 @@
 package edu.vku.lancord.client.udp;
 
-import edu.vku.lancord.common.protocol.MediaCipher;
-
-import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
 import java.net.MulticastSocket;
-import java.security.GeneralSecurityException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class UDPStreamSender {
@@ -17,19 +13,12 @@ public class UDPStreamSender {
     private final InetAddress group;
     private final int port;
     private volatile byte senderId;
-    private final SecretKey mediaKey;
     private final AtomicInteger seqIdCounter = new AtomicInteger(0);
 
     public UDPStreamSender(String multicastIp, int port, byte senderId, InetAddress localInterface) throws IOException {
-        this(multicastIp, port, senderId, localInterface, null);
-    }
-
-    public UDPStreamSender(String multicastIp, int port, byte senderId,
-                           InetAddress localInterface, String mediaKeyBase64) throws IOException {
         this.group    = InetAddress.getByName(multicastIp);
         this.port     = port;
         this.senderId = senderId;
-        this.mediaKey = MediaCipher.decodeKey(mediaKeyBase64);
         this.socket   = new MulticastSocket();
         if (localInterface != null) {
             this.socket.setInterface(localInterface);
@@ -66,20 +55,12 @@ public class UDPStreamSender {
             // Cannot send if we haven't been assigned a senderId by the server
             return;
         }
-        byte[] payloadBytes = data;
-        if (mediaKey != null) {
-            try {
-                payloadBytes = MediaCipher.encrypt(data, mediaKey);
-            } catch (GeneralSecurityException e) {
-                throw new IOException("UDP media encryption failed: " + e.getMessage(), e);
-            }
-        }
-        int totalFrags = (int) Math.ceil((double) payloadBytes.length / MAX_PAYLOAD);
+        int totalFrags = (int) Math.ceil((double) data.length / MAX_PAYLOAD);
         short seqId    = (short) (seqIdCounter.getAndIncrement() & 0xFFFF);
 
         for (int i = 0; i < totalFrags; i++) {
             int offset = i * MAX_PAYLOAD;
-            int len    = Math.min(MAX_PAYLOAD, payloadBytes.length - offset);
+            int len    = Math.min(MAX_PAYLOAD, data.length - offset);
 
             byte flags = UDPHeader.FLAG_IS_FRAGMENT;
             if (i == totalFrags - 1) flags |= UDPHeader.FLAG_IS_LAST_FRAGMENT;
@@ -90,7 +71,7 @@ public class UDPStreamSender {
                                               (short) len, senderId);
             byte[] packet  = new byte[UDPHeader.HEADER_SIZE + len];
             System.arraycopy(header, 0, packet, 0, UDPHeader.HEADER_SIZE);
-            System.arraycopy(payloadBytes, offset, packet, UDPHeader.HEADER_SIZE, len);
+            System.arraycopy(data,   offset, packet, UDPHeader.HEADER_SIZE, len);
 
             socket.send(new DatagramPacket(packet, packet.length, group, port));
         }

@@ -6,7 +6,6 @@ import edu.vku.lancord.common.model.RoomParticipant;
 import edu.vku.lancord.common.model.RoomState;
 import edu.vku.lancord.common.model.User;
 import edu.vku.lancord.common.protocol.JsonUtil;
-import edu.vku.lancord.common.protocol.MediaCipher;
 import edu.vku.lancord.common.protocol.Message;
 import edu.vku.lancord.common.protocol.MessageType;
 import edu.vku.lancord.server.db.ChannelRepo;
@@ -28,8 +27,6 @@ public class ServerManager {
     // ADR #22 Multicast IP Pool: 230.0.0.1 -> 230.0.0.254 via BitSet(255)
     private static final BitSet multicastPool = new BitSet(255);
     private static final Map<String, String> allocatedMulticastIps = new ConcurrentHashMap<>();
-    // ADR #35 AES-128-GCM media key per active multicast session ("CH:id" / "DM:min_max")
-    private static final Map<String, String> allocatedMediaKeys = new ConcurrentHashMap<>();
 
     private static final Map<Integer, Map<Integer, Byte>> channelSenderIds = new ConcurrentHashMap<>();
     // channelId -> {senderId -> username}
@@ -134,10 +131,8 @@ public class ServerManager {
         avatarFileCache.clear();
         pendingDmCalls.clear();
         activeDmCalls.clear();
-        AuthRateLimiter.resetAll();
         synchronized (streamLock) {
             allocatedMulticastIps.clear();
-            allocatedMediaKeys.clear();
             multicastPool.clear();
             channelSenderIds.clear();
             activeStreamersByChannel.clear();
@@ -203,13 +198,11 @@ public class ServerManager {
     public static String allocateMulticastIp(String namespaceKey) {
         String existing = allocatedMulticastIps.get(namespaceKey);
         if (existing != null) {
-            allocatedMediaKeys.computeIfAbsent(namespaceKey, k -> MediaCipher.generateKeyBase64());
             return existing;
         }
         synchronized (streamLock) {
             existing = allocatedMulticastIps.get(namespaceKey);
             if (existing != null) {
-                allocatedMediaKeys.computeIfAbsent(namespaceKey, k -> MediaCipher.generateKeyBase64());
                 return existing;
             }
             int octet = multicastPool.nextClearBit(1);
@@ -228,17 +221,15 @@ public class ServerManager {
             multicastPool.set(octet);
             String ip = "230.0.0." + octet;
             allocatedMulticastIps.put(namespaceKey, ip);
-            allocatedMediaKeys.computeIfAbsent(namespaceKey, k -> MediaCipher.generateKeyBase64());
             return ip;
         }
     }
 
     /**
-     * Thu hồi IP multicast và khoá AES-GCM khi room trống hoặc cuộc gọi DM kết thúc.
+     * Thu hồi IP multicast khi room trống hoặc cuộc gọi DM kết thúc.
      */
     public static void releaseMulticastIp(String namespaceKey) {
         synchronized (streamLock) {
-            allocatedMediaKeys.remove(namespaceKey);
             String ip = allocatedMulticastIps.remove(namespaceKey);
             if (ip != null) {
                 try {
@@ -247,17 +238,6 @@ public class ServerManager {
                 } catch (Exception ignored) {}
             }
         }
-    }
-
-    public static String getMediaKey(String namespaceKey) {
-        if (namespaceKey == null || namespaceKey.isBlank()) {
-            return null;
-        }
-        return allocatedMediaKeys.computeIfAbsent(namespaceKey, k -> MediaCipher.generateKeyBase64());
-    }
-
-    public static String getMediaKeyForChannel(int channelId) {
-        return getMediaKey("CH:" + channelId);
     }
 
     public static String getMulticastIpForChannel(int channelId) {

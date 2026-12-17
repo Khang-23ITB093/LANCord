@@ -6,7 +6,6 @@ public class StreamInfo {
     public int groupId;
     public String multicastIp;
     public int multicastPort = 9999;
-    public String mediaKey;
     public int senderId;
     public int userId;
     public int otherUserId;

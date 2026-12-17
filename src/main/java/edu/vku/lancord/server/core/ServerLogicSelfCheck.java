@@ -2,30 +2,8 @@ package edu.vku.lancord.server.core;
 
 import edu.vku.lancord.common.model.RoomParticipant;
 import edu.vku.lancord.common.model.RoomState;
-import edu.vku.lancord.common.protocol.JsonUtil;
-import edu.vku.lancord.common.protocol.MediaCipher;
-import edu.vku.lancord.common.protocol.Message;
-import edu.vku.lancord.common.protocol.MessageType;
 
-import javax.crypto.SecretKey;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLServerSocket;
-import javax.net.ssl.SSLSocket;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509TrustManager;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
-import java.io.PrintWriter;
-import java.net.ServerSocket;
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
-import java.security.cert.X509Certificate;
-import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Pure server-side logic & security invariant checks (no client imports).
@@ -37,10 +15,6 @@ public class ServerLogicSelfCheck {
     public static void main(String[] args) {
         testFilenameSanitization();
         testServerManagerInvariants();
-        testMediaCipherAesGcm();
-        testServerManagerMediaKeyLifecycle();
-        testAuthRateLimiter();
-        testTlsServerHandshake();
         System.out.println("== ServerLogicSelfCheck failures: " + failures.get() + " ==");
         System.exit(failures.get() == 0 ? 0 : 1);
     }
@@ -98,145 +72,5 @@ public class ServerLogicSelfCheck {
         check("cancelled DM call cannot be accepted afterwards", !ServerManager.consumePendingDmCall(1, 2, true));
 
         ServerManager.resetForRestart();
-    }
-
-    private static void testMediaCipherAesGcm() {
-        try {
-            String keyB64 = MediaCipher.generateKeyBase64();
-            SecretKey key = MediaCipher.decodeKey(keyB64);
-            SecretKey wrongKey = MediaCipher.decodeKey(MediaCipher.generateKeyBase64());
-
-            byte[] smallAudio = new byte[640];
-            new SecureRandom().nextBytes(smallAudio);
-            byte[] encSmall = MediaCipher.encrypt(smallAudio, key);
-            check("MediaCipher encrypts audio frame (ciphertext != plaintext)", !Arrays.equals(smallAudio, encSmall));
-            byte[] decSmall = MediaCipher.decrypt(encSmall, key);
-            check("MediaCipher roundtrip small PCM frame", Arrays.equals(smallAudio, decSmall));
-
-            byte[] largeJpeg = new byte[12_500];
-            new SecureRandom().nextBytes(largeJpeg);
-            byte[] encLarge = MediaCipher.encrypt(largeJpeg, key);
-            byte[] decLarge = MediaCipher.decrypt(encLarge, key);
-            check("MediaCipher roundtrip large JPEG frame (>10KB)", Arrays.equals(largeJpeg, decLarge));
-
-            byte[] tampered = Arrays.copyOf(encSmall, encSmall.length);
-            tampered[tampered.length - 1] ^= 0x01;
-            boolean tamperRejected = false;
-            try {
-                MediaCipher.decrypt(tampered, key);
-            } catch (GeneralSecurityException expected) {
-                tamperRejected = true;
-            }
-            check("MediaCipher rejects 1-byte tampered frame", tamperRejected);
-
-            boolean wrongKeyRejected = false;
-            try {
-                MediaCipher.decrypt(encSmall, wrongKey);
-            } catch (GeneralSecurityException expected) {
-                wrongKeyRejected = true;
-            }
-            check("MediaCipher rejects wrong AES key", wrongKeyRejected);
-        } catch (Exception e) {
-            e.printStackTrace();
-            check("MediaCipher unexpected exception", false);
-        }
-    }
-
-    private static void testServerManagerMediaKeyLifecycle() {
-        ServerManager.resetForRestart();
-        String ns = "CH:77";
-        String ip1 = ServerManager.allocateMulticastIp(ns);
-        String k1 = ServerManager.getMediaKey(ns);
-        String k2 = ServerManager.getMediaKey(ns);
-        check("ServerManager generates non-blank 128-bit mediaKey",
-                k1 != null && !k1.isBlank() && MediaCipher.decodeKey(k1) != null);
-        check("ServerManager reuses same mediaKey for active namespace", k1.equals(k2));
-
-        ServerManager.releaseMulticastIp(ns);
-        String ip2 = ServerManager.allocateMulticastIp(ns);
-        String k3 = ServerManager.getMediaKey(ns);
-        check("ServerManager rotates mediaKey after release", ip1.startsWith("230.0.0.") && ip2.startsWith("230.0.0.") && !k1.equals(k3));
-        ServerManager.resetForRestart();
-    }
-
-    private static void testAuthRateLimiter() {
-        AuthRateLimiter.resetAll();
-        String user = "bruteUser";
-        for (int i = 0; i < AuthRateLimiter.LOGIN_MAX_ATTEMPTS; i++) {
-            check("AuthRateLimiter allows login before lock #" + i,
-                    AuthRateLimiter.checkLoginRetryAfterSec("10.0.0.5:" + (12000 + i), user) == 0);
-            AuthRateLimiter.recordLoginFailure("10.0.0.5:" + (12000 + i), user);
-        }
-        check("AuthRateLimiter locks 6th login attempt across ephemeral ports",
-                AuthRateLimiter.checkLoginRetryAfterSec("10.0.0.5:54321", user) > 0);
-        AuthRateLimiter.resetLogin("10.0.0.5:9999", user);
-        check("AuthRateLimiter unlocks after resetLogin",
-                AuthRateLimiter.checkLoginRetryAfterSec("10.0.0.5", user) == 0);
-
-        for (int i = 0; i < AuthRateLimiter.REGISTER_MAX_ATTEMPTS; i++) {
-            check("AuthRateLimiter allows register #" + i,
-                    AuthRateLimiter.checkAndRecordRegister("10.0.0.8:" + (20000 + i)) == 0);
-        }
-        check("AuthRateLimiter blocks 6th register from same IP",
-                AuthRateLimiter.checkAndRecordRegister("10.0.0.8:29999") > 0);
-
-        for (int i = 0; i < AuthRateLimiter.FORGOT_MAX_ATTEMPTS; i++) {
-            check("AuthRateLimiter allows forgot-password #" + i,
-                    AuthRateLimiter.checkAndRecordForgotPassword("10.0.0.9:" + (30000 + i)) == 0);
-        }
-        check("AuthRateLimiter blocks 6th forgot-password from same IP",
-                AuthRateLimiter.checkAndRecordForgotPassword("10.0.0.9:39999") > 0);
-        AuthRateLimiter.resetAll();
-    }
-
-    private static void testTlsServerHandshake() {
-        if (!TlsConfig.isTlsEnabled()) {
-            check("TlsConfig skipped because lancord.tls=false", true);
-            return;
-        }
-        try (ServerSocket ss = TlsConfig.createServerSocket(0)) {
-            check("TlsConfig creates SSLServerSocket", ss instanceof SSLServerSocket);
-            String fp = TlsConfig.getLastFingerprintSha256();
-            check("TlsConfig computes SHA-256 cert fingerprint", fp != null && fp.contains(":"));
-
-            int port = ss.getLocalPort();
-            AtomicReference<String> serverSeen = new AtomicReference<>("");
-            Thread serverThread = new Thread(() -> {
-                try (Socket client = ss.accept();
-                     BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
-                     PrintWriter out = new PrintWriter(new OutputStreamWriter(client.getOutputStream(), StandardCharsets.UTF_8), true)) {
-                    serverSeen.set(in.readLine());
-                    out.println(JsonUtil.serialize(new Message(MessageType.ERROR, JsonUtil.valueToTree("tls-ok"))));
-                } catch (Exception ignored) {
-                }
-            }, "TlsSelfCheck-Server");
-            serverThread.setDaemon(true);
-            serverThread.start();
-
-            SSLContext ctx = SSLContext.getInstance("TLS");
-            ctx.init(null, new TrustManager[]{new X509TrustManager() {
-                @Override public void checkClientTrusted(X509Certificate[] c, String a) {}
-                @Override public void checkServerTrusted(X509Certificate[] c, String a) {}
-                @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
-            }}, new SecureRandom());
-
-            try (SSLSocket sock = (SSLSocket) ctx.getSocketFactory().createSocket("127.0.0.1", port)) {
-                sock.setSoTimeout(3000);
-                sock.startHandshake();
-                String proto = sock.getSession().getProtocol();
-                check("TLS negotiated TLSv1.3 or TLSv1.2 (" + proto + ")",
-                        "TLSv1.3".equals(proto) || "TLSv1.2".equals(proto));
-                PrintWriter out = new PrintWriter(new OutputStreamWriter(sock.getOutputStream(), StandardCharsets.UTF_8), true);
-                BufferedReader in = new BufferedReader(new InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8));
-                String ping = JsonUtil.serialize(new Message(MessageType.LOGIN, JsonUtil.createObjectNode()));
-                out.println(ping);
-                String resp = in.readLine();
-                check("TLS JSON roundtrip succeeds", resp != null && resp.contains("tls-ok") && ping.equals(serverSeen.get()));
-            }
-            serverThread.join(2000);
-        } catch (Exception e) {
-            e.printStackTrace();
-            check("TlsConfig TLS handshake unexpected exception", false);
-        }
     }
 }

@@ -444,7 +444,6 @@ class BackendMessageRouter {
                         if (p.hasNonNull("multicastIp")) {
                             int chId = p.path("channelId").asInt(rs != null ? rs.getChannelId() : 0);
                             String ip = p.get("multicastIp").asText();
-                            String mediaKey = p.path("mediaKey").asText(null);
                             // Chỉ lấy senderId của chính mình (tránh bị broadcast join của người khác ghi đè!).
                             int mySid = 0;
                             User me = AppState.getInstance().getCurrentUser();
@@ -457,11 +456,11 @@ class BackendMessageRouter {
                                 }
                             }
                             if (mySid > 0) {
-                                edu.vku.lancord.client.ui.v2.media.MediaEngine.get().setRoomTransport(chId, ip, mySid, mediaKey);
+                                edu.vku.lancord.client.ui.v2.media.MediaEngine.get().setRoomTransport(chId, ip, mySid);
                             } else if (rs != null && p.has("senderId") && edu.vku.lancord.client.ui.v2.media.MediaEngine.get().getMyRoomSenderId() == 0) {
                                 int fallbackSid = p.path("senderId").asInt(0);
                                 if (fallbackSid > 0) {
-                                    edu.vku.lancord.client.ui.v2.media.MediaEngine.get().setRoomTransport(chId, ip, fallbackSid, mediaKey);
+                                    edu.vku.lancord.client.ui.v2.media.MediaEngine.get().setRoomTransport(chId, ip, fallbackSid);
                                 }
                             }
                         }
@@ -491,7 +490,6 @@ class BackendMessageRouter {
                         info.groupId = p.path("groupId").asInt();
                         info.multicastIp = p.path("multicastIp").asText("");
                         info.multicastPort = p.path("multicastPort").asInt(9999);
-                        info.mediaKey = p.path("mediaKey").asText(null);
                         info.senderId = p.path("senderId").asInt();
                         info.userId = p.path("userId").asInt();
                         info.otherUserId = p.path("otherUserId").asInt();

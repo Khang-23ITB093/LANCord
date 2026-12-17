@@ -1,15 +1,10 @@
 package edu.vku.lancord.client.udp;
 
-import edu.vku.lancord.common.protocol.MediaCipher;
-
-import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
 import java.net.MulticastSocket;
-import java.security.GeneralSecurityException;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public class UDPStreamReceiver {
     private static final int BUFFER_SIZE     = 1412; // 1400 + 12 header
@@ -23,21 +18,13 @@ public class UDPStreamReceiver {
     private volatile boolean running = false;
     private Thread receiveThread;
     private java.net.NetworkInterface netIf;
-    private final SecretKey mediaKey;
-    private final AtomicInteger decryptFailures = new AtomicInteger(0);
 
     private MediaDispatcher dispatcher;
 
     public UDPStreamReceiver(String multicastIp, int port, MediaDispatcher dispatcher, InetAddress localInterface) throws IOException {
-        this(multicastIp, port, dispatcher, localInterface, null);
-    }
-
-    public UDPStreamReceiver(String multicastIp, int port, MediaDispatcher dispatcher,
-                             InetAddress localInterface, String mediaKeyBase64) throws IOException {
         this.group      = InetAddress.getByName(multicastIp);
         this.port       = port;
         this.dispatcher = dispatcher;
-        this.mediaKey   = MediaCipher.decodeKey(mediaKeyBase64);
         this.socket     = new MulticastSocket(port);
         this.socket.setReuseAddress(true);
         if (localInterface != null) {
@@ -84,9 +71,6 @@ public class UDPStreamReceiver {
         UDPHeader.ParsedHeader h = UDPHeader.decode(data);
         int payloadStart = UDPHeader.HEADER_SIZE;
         int payloadLen   = Short.toUnsignedInt(h.payloadLen);
-        if (payloadLen > pkt.getLength() - payloadStart) {
-            return;
-        }
 
         byte[] payload = new byte[payloadLen];
         System.arraycopy(data, payloadStart, payload, 0, payloadLen);
@@ -95,21 +79,13 @@ public class UDPStreamReceiver {
 
         if (h.totalFrags == 1) {
             // No fragmentation - dispatch immediately
-            dispatchDecrypted(h.senderId, h.mediaType, payload);
-            return;
-        }
-
-        int totalFrags = Short.toUnsignedInt(h.totalFrags);
-        int idx = Short.toUnsignedInt(h.fragIndex);
-        if (totalFrags == 0 || idx >= totalFrags) {
+            dispatcher.onMedia(h.senderId, h.mediaType, payload);
             return;
         }
 
         FragmentBuffer buf = fragmentMap.computeIfAbsent(key, k -> new FragmentBuffer(h));
         synchronized (buf) {
-            if (idx >= buf.fragments.length) {
-                return;
-            }
+            int idx = Short.toUnsignedInt(h.fragIndex);
             if (buf.fragments[idx] == null) {
                 buf.fragments[idx] = payload;
                 buf.receivedCount++;
@@ -125,26 +101,9 @@ public class UDPStreamReceiver {
                     offset += frag.length;
                 }
                 fragmentMap.remove(key);
-                dispatchDecrypted(h.senderId, h.mediaType, full);
+                dispatcher.onMedia(h.senderId, h.mediaType, full);
             }
         }
-    }
-
-    private void dispatchDecrypted(byte senderId, byte mediaType, byte[] raw) {
-        byte[] plaintext = raw;
-        if (mediaKey != null) {
-            try {
-                plaintext = MediaCipher.decrypt(raw, mediaKey);
-            } catch (GeneralSecurityException e) {
-                int fails = decryptFailures.incrementAndGet();
-                if (fails <= 3 || fails % 100 == 0) {
-                    System.err.println("[UDP] Dropped invalid/unauthenticated media frame ("
-                            + fails + "): " + e.getMessage());
-                }
-                return;
-            }
-        }
-        dispatcher.onMedia(senderId, mediaType, plaintext);
     }
 
     private void cleanStaleBuffers() {
