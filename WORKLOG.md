@@ -932,3 +932,26 @@ files: sửa .agents/context/architecture.md (ADR #35), docs/flows/message-catal
 next: Người dùng copy target\LANCord.jar mới nhất sang máy LAN kia, mở firewall UDP 9999 (hoặc đặt Wi-Fi Private) và gọi thử DM/Room giữa 2 máy; commit khi sẵn sàng.
 verify: `.\mvnw.cmd clean package` = BUILD SUCCESS (18.522 s, 168 source files, target\LANCord.jar); `ServerLogicSelfCheck` = 21/21 PASS (0 failures, ExitCode 0); `SecurityAndLogicSelfCheck` = 21/21 PASS (0 failures, ExitCode 0). Chưa chạy test GUI thực tế trên 2 máy LAN vật lý.
 ngoài-repo: none
+
+
+## antigravity · 2026-12-17T13:45+07:00 · task: restore-tls-aes-ratelimit-and-fix-lan-auth-ui
+status: in-progress
+doing: Khôi phục 3 lớp bảo mật (TLS 1.3/1.2 + TOFU, AES-128-GCM media UDP multicast/unicast fallback, AuthRateLimiter) từ 8d0ba72 lên nền 5e94d23, đồng thời sửa lỗi đơ UI đăng nhập LAN (fail-fast pending auth callbacks khi đứt socket, reconnect khi đổi host/port, timeout + EventKind.SERVER_ERROR khi TLS handshake lỗi).
+files: .agents/context/architecture.md, docs/flows/message-catalog.md, .gitignore, common/protocol/MediaCipher.java, server/core/{TlsConfig,AuthRateLimiter,ServerRuntime,ServerManager,ClientHandler,GroupHandler,AccountHandler,ServerLogicSelfCheck}.java, client/network/{TlsClientFactory,TCPConnection}.java, client/udp/{UDPStreamSender,UDPStreamReceiver}.java, client/ui/v2/{api/StreamInfo,net/BackendMessageRouter,net/NetworkBackend,app/ConnectionManager,media/MediaEngine,dev/SecurityAndLogicSelfCheck}.java
+next:
+  1. Cập nhật WORKLOG, architecture.md (ADR #36), docs/flows/message-catalog.md, .gitignore
+  2. Tạo MediaCipher, TlsConfig, AuthRateLimiter, TlsClientFactory (+ resetPin flag)
+  3. Tích hợp TLS, mediaKey, AuthRateLimiter, handshake timeout + SERVER_ERROR trên server
+  4. Tích hợp TlsClientFactory, mã hoá UDP multicast/unicast fallback, fail-fast auth callbacks và host/port reconnect trên client
+  5. Bổ sung self-check, chạy mvnw clean package + ServerLogicSelfCheck + SecurityAndLogicSelfCheck, đóng block done + PROGRESS.md
+verify: chưa chạy
+ngoài-repo: none
+
+
+## antigravity · 2026-12-17T13:48+07:00 · task: restore-tls-aes-ratelimit-and-fix-lan-auth-ui
+status: done
+doing: Hoàn thành khôi phục 3 lớp bảo mật trên nền ADR #35 (TLS 1.3/1.2 + TOFU pinning cho TCP control-plane, AES-128-GCM cho cả UDP multicast và P2P unicast fallback, AuthRateLimiter cho login/register/forgot-password) kèm sửa triệt để lỗi đơ UI đăng nhập LAN (fail-fast pending auth callbacks khi socket ngắt, đóng/nối lại socket khi đổi host:port, server đặt timeout 10s và log EventKind.SERVER_ERROR khi TLS handshake lỗi).
+files: .agents/context/architecture.md (ADR #36), docs/flows/message-catalog.md, .gitignore, WORKLOG.md, PROGRESS.md, common/protocol/MediaCipher.java, server/core/{TlsConfig,AuthRateLimiter,ServerRuntime,ServerManager,ClientHandler,GroupHandler,AccountHandler,ServerLogicSelfCheck}.java, client/network/{TlsClientFactory,TCPConnection}.java, client/udp/{UDPStreamSender,UDPStreamReceiver}.java, client/ui/v2/{api/StreamInfo,net/BackendMessageRouter,net/NetworkBackend,app/ConnectionManager,media/MediaEngine,dev/SecurityAndLogicSelfCheck}.java
+next: Người dùng copy target\LANCord.jar mới nhất sang máy LAN kia, test đăng nhập + gọi DM/Room có mã hoá giữa 2 máy; yêu cầu commit/push khi sẵn sàng.
+verify: `.\mvnw.cmd clean package` = BUILD SUCCESS (12.473 s, 172 source files, target\LANCord.jar); `ServerLogicSelfCheck` = 52/52 PASS (0 failures, ExitCode 0); `SecurityAndLogicSelfCheck` = 27/27 PASS (0 failures, ExitCode 0). Chưa chạy test GUI thực tế 2 máy LAN vật lý với bản mới này.
+ngoài-repo: none

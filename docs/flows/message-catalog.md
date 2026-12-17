@@ -119,10 +119,12 @@ Enum hiện có **88** hằng. Kiểm nhanh:
 | Friends & Directory | 8 | `FriendHandler` | `USER_SEARCH_*`, `FRIEND_REQUEST_SEND/CANCEL/NOTIFY`, `FRIEND_RESPOND`, `FRIEND_LIST_*` |
 | Conversations & Unread | 5 | `ConversationHandler` | `GET_CONVERSATIONS`, `CONVERSATIONS_RESP` (cả DM + GROUP), `MARK_READ` (DM + GROUP), `READ_RECEIPT`, `UNREAD_UPDATE` (DM + GROUP) |
 | Groups & Channels | 20 | `GroupHandler` | Gồm `GROUP_JOIN_REQUESTS_REQ/RESP`, `CHANNEL_CREATE`, `GROUP_JOIN_CANCEL` (ADR #33) |
-| Rooms & Media | 4 | `GroupHandler` + `ServerManager` | `ROOM_JOIN`, `ROOM_LEAVE`, `ROOM_STATE` (payload lồng `roomState`, kèm trường additive tuỳ chọn `peerIps` để hỗ trợ fallback P2P UDP unicast — ADR #35), `ROOM_MEDIA_UPDATE` (ADR #31) |
-| Streaming & Call | 9 | `ClientHandler` + `ServerManager` | `STREAM_START`, `STREAM_STARTED` (kèm trường additive tuỳ chọn `peerIp` cho DM call để fallback P2P UDP unicast — ADR #35), `STREAM_STOP`, `STREAM_STOPPED`, `CALL_REQUEST`, `CALL_INCOMING`, `CALL_ACCEPT`, `CALL_REJECT`, `CALL_REJECTED` |
+| Rooms & Media | 4 | `GroupHandler` + `ServerManager` | `ROOM_JOIN`, `ROOM_LEAVE`, `ROOM_STATE` (payload lồng `roomState`, kèm trường additive tuỳ chọn `peerIps` cho fallback P2P UDP unicast — ADR #35, và `mediaKey` Base64 AES-128-GCM — ADR #36), `ROOM_MEDIA_UPDATE` (ADR #31) |
+| Streaming & Call | 9 | `ClientHandler` + `ServerManager` | `STREAM_START`, `STREAM_STARTED` (kèm trường additive tuỳ chọn `peerIp` cho DM call — ADR #35, và `mediaKey` Base64 AES-128-GCM — ADR #36), `STREAM_STOP`, `STREAM_STOPPED`, `CALL_REQUEST`, `CALL_INCOMING`, `CALL_ACCEPT`, `CALL_REJECT`, `CALL_REJECTED` |
 | Chat v2 (mở rộng) | 2 | `ClientHandler.handleChatMessage` | `SEND_DM`/`SEND_GROUP_MSG` nhận thêm `kind` (`TEXT`/`STICKER`); `CHAT_HISTORY_RESP` trả kèm `peerLastReadMessageId` + `reactions` |
 | Interactive Chat (ADR #32/#33) | 4 | `ClientHandler` + `ReactionRepo` + `ServerManager` | `TYPING_START` / `TYPING_STOP` (RAM cache + throttle 2s, 0 DB query); `MESSAGE_REACTION_REQ` / `MESSAGE_REACTION_NOTIFY` (kèm `reactorId`, `reactorName`, `reaction`, `added`) |
+
+**Bảo mật vận chuyển (ADR #36, 2026-12-17):** Toàn bộ control plane JSON chạy trên **TCP + TLS 1.3/1.2** (`TlsConfig` / `TlsClientFactory` với TOFU SHA-256 certificate pinning). `STREAM_STARTED` (cả 4 ngữ cảnh) và `ROOM_STATE` (khi cấp/còn transport) bổ sung field additive `mediaKey` (Base64 128-bit) để mã hoá frame UDP (cả multicast và P2P unicast fallback) bằng **AES-128-GCM** (`MediaCipher`), giữ nguyên 88 `MessageType` và header UDP 12 byte.
 
 **Sửa lỗi tương thích:** `GET_CHAT_HISTORY` giờ đọc `contextId` **hoặc** `receiverId`. Trước 2026-11-18, client v2 gửi `receiverId` nhưng server đọc `contextId` → NPE → trả `ERROR "Internal server error"` khiến lịch sử chat không tải được.
 

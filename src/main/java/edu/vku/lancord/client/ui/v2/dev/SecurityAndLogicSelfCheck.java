@@ -2,9 +2,11 @@ package edu.vku.lancord.client.ui.v2.dev;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.vku.lancord.client.network.TCPConnection;
+import edu.vku.lancord.client.network.TlsClientFactory;
 import edu.vku.lancord.client.udp.UDPHeader;
 import edu.vku.lancord.client.udp.UDPStreamReceiver;
 import edu.vku.lancord.client.udp.UDPStreamSender;
+import edu.vku.lancord.client.ui.v2.api.StreamInfo;
 import edu.vku.lancord.client.ui.v2.app.AppBootstrap;
 import edu.vku.lancord.client.ui.v2.components.DelayedActionButton;
 import edu.vku.lancord.client.ui.v2.components.GroupCard;
@@ -14,6 +16,7 @@ import edu.vku.lancord.common.model.GroupDetail;
 import edu.vku.lancord.common.model.GroupSummary;
 import edu.vku.lancord.common.model.User;
 import edu.vku.lancord.common.protocol.JsonUtil;
+import edu.vku.lancord.common.protocol.MediaCipher;
 import edu.vku.lancord.common.protocol.Message;
 import edu.vku.lancord.common.protocol.MessageType;
 import javafx.application.Platform;
@@ -29,6 +32,7 @@ import java.net.DatagramSocket;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
+import java.security.cert.CertificateException;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
@@ -64,6 +68,7 @@ public class SecurityAndLogicSelfCheck {
                 AppBootstrap.applyStylesheets(scene);
                 testDelayedActionButton(scene);
                 testGroupCardStates();
+                testTofuPinning();
                 testRouterAndCallbackSync(fxTestsDone);
             } catch (Throwable t) {
                 t.printStackTrace();
@@ -127,6 +132,32 @@ public class SecurityAndLogicSelfCheck {
         check("GroupCard BANNED shows disabled Banned", btn != null && "Banned".equals(btn.getText()) && btn.isDisabled());
     }
 
+    private static void testTofuPinning() {
+        String testHost = "selfcheck-tofu.lancord.local";
+        int testPort = 18888;
+        String fp1 = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99";
+        String fp2 = "11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF:11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF";
+        TlsClientFactory.clearPin(testHost, testPort);
+        try {
+            TlsClientFactory.verifyOrPinFingerprint(testHost, testPort, fp1);
+            check("TOFU pins first certificate fingerprint",
+                    fp1.equalsIgnoreCase(TlsClientFactory.getPinnedFingerprint(testHost, testPort)));
+            TlsClientFactory.verifyOrPinFingerprint(testHost, testPort, fp1);
+            check("TOFU accepts matching certificate fingerprint", true);
+            boolean mitmRejected = false;
+            try {
+                TlsClientFactory.verifyOrPinFingerprint(testHost, testPort, fp2);
+            } catch (CertificateException expected) {
+                mitmRejected = true;
+            }
+            check("TOFU rejects changed certificate fingerprint", mitmRejected);
+        } catch (CertificateException e) {
+            check("TOFU unexpected exception", false);
+        } finally {
+            TlsClientFactory.clearPin(testHost, testPort);
+        }
+    }
+
     private static void testRouterAndCallbackSync(CountDownLatch doneLatch) {
         AppState.getInstance().resetSession();
         NetworkBackend backend = NetworkBackend.getInstance();
@@ -146,6 +177,19 @@ public class SecurityAndLogicSelfCheck {
 
         AtomicInteger membershipChangedCount = new AtomicInteger(0);
         var sub = backend.onGroupMembershipChanged(membershipChangedCount::incrementAndGet);
+        AtomicReference<StreamInfo> streamStarted = new AtomicReference<>();
+        var streamSub = backend.onStreamStarted(streamStarted::set);
+
+        ObjectNode started = JsonUtil.createObjectNode();
+        started.put("channelId", 5);
+        started.put("groupId", 0);
+        started.put("multicastIp", "230.0.0.10");
+        started.put("multicastPort", 9999);
+        started.put("mediaKey", "MDEyMzQ1Njc4OWFiY2RlZg==");
+        started.put("peerIp", "10.205.185.99");
+        started.put("senderId", 3);
+        started.put("userId", 1);
+        backend.simulateIncomingForTest(new Message(MessageType.STREAM_STARTED, started));
 
         ObjectNode declined = JsonUtil.createObjectNode();
         declined.put("groupId", 42);
@@ -171,6 +215,11 @@ public class SecurityAndLogicSelfCheck {
 
         // Step A: flush events above, then test joinGroup + ERROR
         Platform.runLater(() -> {
+            check("BackendMessageRouter parses STREAM_STARTED mediaKey and peerIp",
+                    streamStarted.get() != null
+                            && "MDEyMzQ1Njc4OWFiY2RlZg==".equals(streamStarted.get().mediaKey)
+                            && "10.205.185.99".equals(streamStarted.get().peerIp));
+            streamSub.close();
             check("Declined cleared selectedGroup", AppState.getInstance().getSelectedGroup() == null);
             check("Membership changed fired on decline + approve + left + joinResp", membershipChangedCount.get() >= 4);
             check("cancelGroupJoinStatus received JOINED", "JOINED".equals(cancelStatus.get()));
@@ -220,10 +269,16 @@ public class SecurityAndLogicSelfCheck {
                                         !AppState.getInstance().getOutgoingFriendRequestIds().contains(77)
                                                 && "Cannot send friend request".equals(friendSendErr.get()));
 
+                                AtomicReference<String> loginDisconnectErr = new AtomicReference<>();
+                                backend.signIn("u", "p", ok -> {}, loginDisconnectErr::set);
+                                backend.simulateDisconnectedForTest("TLS handshake mismatch");
+
                                 backend.bind(null);
                                 AtomicReference<String> disconnStatus = new AtomicReference<>();
                                 backend.joinGroup(42, disconnStatus::set);
                                 Platform.runLater(() -> {
+                                    check("Disconnected socket unlocks pending signIn error callback",
+                                            "TLS handshake mismatch".equals(loginDisconnectErr.get()));
                                     check("Disconnected send unlocks joinGroup callback",
                                             disconnStatus.get() != null && disconnStatus.get().startsWith("ERROR:"));
                                     checkClientCssGroupCardHover();
@@ -293,12 +348,15 @@ public class SecurityAndLogicSelfCheck {
     private static void testUdpUnicastFallbackDelivery() {
         UDPStreamReceiver receiver = null;
         UDPStreamSender sender = null;
+        UDPStreamSender wrongKeySender = null;
         try {
             int port;
             try (DatagramSocket probe = new DatagramSocket(0)) {
                 port = probe.getLocalPort();
             }
             String lanIp = findLocalNonLoopbackIpv4();
+            String mediaKey = MediaCipher.generateKeyBase64();
+            String wrongKey = MediaCipher.generateKeyBase64();
             byte[] expected = new byte[12_000];
             for (int i = 0; i < expected.length; i++) {
                 expected[i] = (byte) (i * 31 + 7);
@@ -306,22 +364,30 @@ public class SecurityAndLogicSelfCheck {
             CountDownLatch receivedLatch = new CountDownLatch(1);
             AtomicReference<byte[]> receivedPayload = new AtomicReference<>();
             AtomicInteger receivedSender = new AtomicInteger(0);
+            AtomicInteger unexpectedFromWrongKey = new AtomicInteger(0);
 
             receiver = new UDPStreamReceiver("230.0.0.250", port, (sid, mediaType, data) -> {
+                if (sid == (byte) 3) {
+                    unexpectedFromWrongKey.incrementAndGet();
+                    return;
+                }
                 if (sid == (byte) 2 && mediaType == UDPHeader.MEDIA_SCREEN) {
                     receivedSender.set(sid);
                     receivedPayload.set(data);
                     receivedLatch.countDown();
                 }
-            }, null);
+            }, null, mediaKey);
             receiver.setLocalSenderId((byte) 1);
             receiver.start();
 
-            sender = new UDPStreamSender("230.0.0.250", port, (byte) 1, null);
+            sender = new UDPStreamSender("230.0.0.250", port, (byte) 1, null, mediaKey);
+            wrongKeySender = new UDPStreamSender("230.0.0.250", port, (byte) 3, null, wrongKey);
             if (lanIp != null) {
                 sender.setUnicastPeers(List.of("127.0.0.1", lanIp));
+                wrongKeySender.setUnicastPeers(List.of("127.0.0.1", lanIp));
                 check("UDPStreamSender skips loopback and keeps LAN peer", sender.hasUnicastPeers());
                 sender.setUseUnicastFallback(true);
+                wrongKeySender.setUseUnicastFallback(true);
             }
 
             // Self-echo packet (senderId=1) must not mark lastRemotePacketAtMs
@@ -330,12 +396,18 @@ public class SecurityAndLogicSelfCheck {
             check("UDPStreamReceiver ignores self-echo for lastRemotePacketAtMs",
                     receiver.getLastRemotePacketAtMs() == 0L);
 
-            // Remote packet (senderId=2, fragmented > 10 KB)
+            // Wrong AES key packet (senderId=3) must be dropped cleanly
+            wrongKeySender.sendScreen(new byte[]{9, 8, 7, 6}, false);
+            Thread.sleep(150);
+            check("UDPStreamReceiver drops frame encrypted with wrong AES key",
+                    unexpectedFromWrongKey.get() == 0);
+
+            // Encrypted remote packet (senderId=2, fragmented > 10 KB)
             sender.setSenderId((byte) 2);
             sender.sendScreen(expected, true);
 
             boolean ok = receivedLatch.await(3, TimeUnit.SECONDS);
-            check("UDP fragmented screen frame delivered via " + (lanIp != null ? "P2P unicast" : "multicast"),
+            check("Encrypted UDP fragmented screen frame delivered via " + (lanIp != null ? "P2P unicast" : "multicast"),
                     ok && receivedSender.get() == 2 && Arrays.equals(expected, receivedPayload.get()));
             check("UDPStreamReceiver updated lastRemotePacketAtMs for remote sender",
                     receiver.getLastRemotePacketAtMs() > 0L);
@@ -345,6 +417,9 @@ public class SecurityAndLogicSelfCheck {
         } finally {
             if (sender != null) {
                 sender.close();
+            }
+            if (wrongKeySender != null) {
+                wrongKeySender.close();
             }
             if (receiver != null) {
                 receiver.stop();

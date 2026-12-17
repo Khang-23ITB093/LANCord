@@ -99,6 +99,7 @@ public final class MediaEngine {
     private String roomMulticastIp;
     private int roomChannelId;
     private byte roomSenderId;
+    private String roomMediaKey;
     private List<String> roomPeerIps = List.of();
     private ScheduledExecutorService transportMonitor;
     private volatile long mediaStartedAtMs;
@@ -169,12 +170,19 @@ public final class MediaEngine {
     }
 
     public void setRoomTransport(int channelId, String multicastIp, int senderId) {
-        setRoomTransport(channelId, multicastIp, senderId, List.of());
+        setRoomTransport(channelId, multicastIp, senderId, null, List.of());
     }
 
     public void setRoomTransport(int channelId, String multicastIp, int senderId, List<String> peerIps) {
+        setRoomTransport(channelId, multicastIp, senderId, null, peerIps);
+    }
+
+    public void setRoomTransport(int channelId, String multicastIp, int senderId, String mediaKey, List<String> peerIps) {
         this.roomChannelId = channelId;
         this.roomMulticastIp = multicastIp;
+        if (mediaKey != null && !mediaKey.isBlank()) {
+            this.roomMediaKey = mediaKey;
+        }
         if (senderId > 0) {
             this.roomSenderId = (byte) senderId;
         }
@@ -229,6 +237,7 @@ public final class MediaEngine {
         this.roomChannelId = 0;
         this.roomMulticastIp = null;
         this.roomSenderId = 0;
+        this.roomMediaKey = null;
         this.roomPeerIps = List.of();
     }
 
@@ -265,8 +274,8 @@ public final class MediaEngine {
                 System.err.println("[MediaEngine] Room audio playback unavailable: " + audioEx.getMessage());
                 playback = null;
             }
-            sender = new UDPStreamSender(roomMulticastIp, 9999, roomSenderId, local);
-            receiver = new UDPStreamReceiver(roomMulticastIp, 9999, this::onMedia, local);
+            sender = new UDPStreamSender(roomMulticastIp, 9999, roomSenderId, local, roomMediaKey);
+            receiver = new UDPStreamReceiver(roomMulticastIp, 9999, this::onMedia, local, roomMediaKey);
             configureTransportAndMonitor(sender, receiver, roomPeerIps);
             receiver.start();
             if (wantMic) {
@@ -296,6 +305,7 @@ public final class MediaEngine {
         this.roomChannelId = 0;
         this.roomMulticastIp = null;
         this.roomSenderId = 0;
+        this.roomMediaKey = null;
         this.roomPeerIps = List.of();
         notifyStateHandlers();
     }
@@ -546,8 +556,8 @@ public final class MediaEngine {
                 playback = null;
             }
             sender = new UDPStreamSender(info.multicastIp, info.multicastPort,
-                    (byte) info.senderId, local);
-            receiver = new UDPStreamReceiver(info.multicastIp, info.multicastPort, this::onMedia, local);
+                    (byte) info.senderId, local, info.mediaKey);
+            receiver = new UDPStreamReceiver(info.multicastIp, info.multicastPort, this::onMedia, local, info.mediaKey);
             List<String> peers = (info.peerIp == null || info.peerIp.isBlank()) ? List.of() : List.of(info.peerIp);
             configureTransportAndMonitor(sender, receiver, peers);
             receiver.start();

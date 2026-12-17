@@ -46,5 +46,9 @@ client_downloads/
 
 server_storage/
 
+server_keystore.p12
+*.p12
+*.jks
+
 out/
 dependency-reduced-pom.xml

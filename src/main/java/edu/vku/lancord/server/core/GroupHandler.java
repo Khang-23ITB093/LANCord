@@ -402,11 +402,13 @@ public class GroupHandler {
         RoomParticipant p = new RoomParticipant(u.getId(), u.getUsername(), u.getDisplayName(), 0, false, false, false);
         RoomState state = ServerManager.joinRoom(channelId, groupId, p);
         String ip = ServerManager.getMulticastIpForChannel(channelId);
+        String mediaKey = ServerManager.getMediaKeyForChannel(channelId);
 
         ObjectNode res = JsonUtil.createObjectNode();
         res.put("channelId", channelId);
         res.put("groupId", groupId);
         res.put("multicastIp", ip);
+        res.put("mediaKey", mediaKey);
         res.put("senderId", p.getSenderId());
         res.set("roomState", JsonUtil.valueToTree(state));
 
@@ -442,6 +444,9 @@ public class GroupHandler {
         ObjectNode res = JsonUtil.createObjectNode();
         res.put("channelId", channelId);
         res.put("groupId", groupId);
+        if (remaining != null) {
+            res.put("mediaKey", ServerManager.getMediaKeyForChannel(channelId));
+        }
         RoomState statePayload = remaining != null
                 ? remaining
                 : new RoomState(channelId, groupId, List.of(), 0);

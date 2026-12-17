@@ -149,6 +149,7 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
         this.connection = conn;
         if (conn != null) {
             conn.setOnMessageReceived(this::handleMessage);
+            conn.setOnDisconnected(this::handleDisconnected);
         }
     }
 
@@ -156,11 +157,41 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
     public void setOnDisconnected(Consumer<String> callback) {
         this.disconnectedCallback = callback;
         if (connection != null) {
-            connection.setOnDisconnected(reason -> {
-                if (disconnectedCallback != null) {
-                    Platform.runLater(() -> disconnectedCallback.accept(reason));
-                }
-            });
+            connection.setOnDisconnected(this::handleDisconnected);
+        }
+    }
+
+    private void handleDisconnected(String reason) {
+        String message = (reason == null || reason.isBlank()) ? "Disconnected from server" : reason;
+        Runnable notify = () -> {
+            failPendingAuthOnDisconnect(message);
+            if (disconnectedCallback != null) {
+                disconnectedCallback.accept(message);
+            }
+        };
+        if (Platform.isFxApplicationThread()) {
+            notify.run();
+        } else {
+            Platform.runLater(notify);
+        }
+    }
+
+    void failPendingAuthOnDisconnect(String reason) {
+        Consumer<String> le = getAndClearPendingLoginError();
+        if (le != null) {
+            getAndClearPendingLoginSuccess();
+            le.accept(reason);
+        }
+        Consumer<String> pe = getAndClearPendingProfileError();
+        if (pe != null) {
+            getAndClearPendingProfileSuccess();
+            pe.accept(reason);
+        }
+        Consumer<String> oe = getAndClearPendingOtpError();
+        getAndClearPendingCurrentEmailVerified();
+        if (oe != null) {
+            getAndClearPendingOtpSent();
+            oe.accept(reason);
         }
     }
 
@@ -1142,6 +1173,10 @@ public class NetworkBackend implements SessionApi, ProfileApi, DirectoryApi, Cha
 
     public void simulateIncomingForTest(Message msg) {
         handleMessage(msg);
+    }
+
+    public void simulateDisconnectedForTest(String reason) {
+        handleDisconnected(reason);
     }
 
     // Accessors for Router

@@ -19,14 +19,7 @@ public class TCPConnection {
     private Consumer<String> onDisconnected;
 
     public void connect(String host, int port) throws IOException {
-        socket = new Socket(host, port);
-        // UTF-8 tường minh: Java 17 dùng charset mặc định của OS nếu không khai báo.
-        in = new BufferedReader(new InputStreamReader(socket.getInputStream(), JsonUtil.CHARSET));
-        out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), JsonUtil.CHARSET), true);
-
-        Thread listenThread = new Thread(this::listen, "TCP-Listen");
-        listenThread.setDaemon(true);
-        listenThread.start();
+        connect(host, port, 0);
     }
 
     /**
@@ -34,8 +27,8 @@ public class TCPConnection {
      * không phản hồi (IP sai, firewall, server chưa bật).
      */
     public void connect(String host, int port, int timeoutMs) throws IOException {
-        socket = new Socket();
-        socket.connect(new java.net.InetSocketAddress(host, port), timeoutMs);
+        socket = TlsClientFactory.createSocket(host, port, timeoutMs);
+        // UTF-8 tường minh: Java 17 dùng charset mặc định của OS nếu không khai báo.
         in = new BufferedReader(new InputStreamReader(socket.getInputStream(), JsonUtil.CHARSET));
         out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), JsonUtil.CHARSET), true);
 

@@ -1,5 +1,8 @@
 package edu.vku.lancord.client.udp;
 
+import edu.vku.lancord.common.protocol.MediaCipher;
+
+import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
@@ -7,7 +10,9 @@ import java.net.InetSocketAddress;
 import java.net.MulticastSocket;
 import java.net.NetworkInterface;
 import java.net.SocketException;
+import java.security.GeneralSecurityException;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class UDPStreamReceiver {
     private static final int BUFFER_SIZE       = 2048;
@@ -24,13 +29,21 @@ public class UDPStreamReceiver {
     private volatile long lastRemotePacketAtMs = 0L;
     private Thread receiveThread;
     private NetworkInterface netIf;
+    private final SecretKey mediaKey;
+    private final AtomicInteger decryptFailures = new AtomicInteger(0);
 
     private MediaDispatcher dispatcher;
 
     public UDPStreamReceiver(String multicastIp, int port, MediaDispatcher dispatcher, InetAddress localInterface) throws IOException {
+        this(multicastIp, port, dispatcher, localInterface, null);
+    }
+
+    public UDPStreamReceiver(String multicastIp, int port, MediaDispatcher dispatcher,
+                             InetAddress localInterface, String mediaKeyBase64) throws IOException {
         this.group      = InetAddress.getByName(multicastIp);
         this.port       = port;
         this.dispatcher = dispatcher;
+        this.mediaKey   = MediaCipher.decodeKey(mediaKeyBase64);
         this.socket     = new MulticastSocket(port);
         this.socket.setReuseAddress(true);
         try {
@@ -115,7 +128,7 @@ public class UDPStreamReceiver {
 
         if (totalFrags == 1) {
             // No fragmentation - dispatch immediately
-            dispatcher.onMedia(h.senderId, h.mediaType, payload);
+            dispatchDecrypted(h.senderId, h.mediaType, payload);
             return;
         }
 
@@ -139,9 +152,25 @@ public class UDPStreamReceiver {
                     offset += frag.length;
                 }
                 fragmentMap.remove(key);
-                dispatcher.onMedia(h.senderId, h.mediaType, full);
+                dispatchDecrypted(h.senderId, h.mediaType, full);
             }
         }
+    }
+
+    private void dispatchDecrypted(byte senderId, byte mediaType, byte[] rawPayload) {
+        byte[] plain = rawPayload;
+        if (mediaKey != null) {
+            try {
+                plain = MediaCipher.decrypt(rawPayload, mediaKey);
+            } catch (GeneralSecurityException e) {
+                int n = decryptFailures.incrementAndGet();
+                if (n == 1 || n % 50 == 0) {
+                    System.err.println("[UDPStreamReceiver] Gói giải mã AES-GCM thất bại #" + n + ": " + e.getMessage());
+                }
+                return;
+            }
+        }
+        dispatcher.onMedia(senderId, mediaType, plain);
     }
 
     private void cleanStaleBuffers() {
