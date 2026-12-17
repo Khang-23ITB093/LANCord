@@ -286,6 +286,11 @@ public class AccountHandler {
 
     public static void handleForgotPasswordReq(ClientHandler client, JsonNode payload) throws Exception {
         String username = payload.hasNonNull("username") ? payload.get("username").asText().trim() : "";
+        if (AuthRateLimiter.checkAndRecordForgotPassword(client.getRemoteAddress()) > 0) {
+            client.sendMessage(new Message(MessageType.ERROR,
+                    JsonUtil.valueToTree("Too many password reset requests. Please try again later")));
+            return;
+        }
         if (username.isEmpty() || isOnOtpCooldown("FP_IP:" + client.getRemoteAddress())
                 || isOnOtpCooldown("FP_USER:" + username.toLowerCase())) {
             client.sendMessage(new Message(MessageType.ERROR,

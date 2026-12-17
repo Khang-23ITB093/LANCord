@@ -90,6 +90,7 @@ public final class MediaEngine {
     private String roomMulticastIp;
     private int roomChannelId;
     private byte roomSenderId;
+    private String roomMediaKey;
 
     private EventSubscription streamStartedSub;
     private EventSubscription streamStoppedSub;
@@ -149,8 +150,13 @@ public final class MediaEngine {
     }
 
     public void setRoomTransport(int channelId, String multicastIp, int senderId) {
+        setRoomTransport(channelId, multicastIp, senderId, null);
+    }
+
+    public void setRoomTransport(int channelId, String multicastIp, int senderId, String mediaKey) {
         this.roomChannelId = channelId;
         this.roomMulticastIp = multicastIp;
+        this.roomMediaKey = mediaKey;
         if (senderId > 0) {
             this.roomSenderId = (byte) senderId;
         }
@@ -179,6 +185,7 @@ public final class MediaEngine {
         this.roomChannelId = 0;
         this.roomMulticastIp = null;
         this.roomSenderId = 0;
+        this.roomMediaKey = null;
     }
 
     public void ensureRoomMediaJoined(int channelId, int groupId, String roomName) {
@@ -214,8 +221,8 @@ public final class MediaEngine {
                 System.err.println("[MediaEngine] Room audio playback unavailable: " + audioEx.getMessage());
                 playback = null;
             }
-            sender = new UDPStreamSender(roomMulticastIp, 9999, roomSenderId, local);
-            receiver = new UDPStreamReceiver(roomMulticastIp, 9999, this::onMedia, local);
+            sender = new UDPStreamSender(roomMulticastIp, 9999, roomSenderId, local, roomMediaKey);
+            receiver = new UDPStreamReceiver(roomMulticastIp, 9999, this::onMedia, local, roomMediaKey);
             receiver.start();
             if (wantMic) {
                 startAudioCapture();
@@ -244,6 +251,7 @@ public final class MediaEngine {
         this.roomChannelId = 0;
         this.roomMulticastIp = null;
         this.roomSenderId = 0;
+        this.roomMediaKey = null;
         notifyStateHandlers();
     }
 
@@ -493,8 +501,8 @@ public final class MediaEngine {
                 playback = null;
             }
             sender = new UDPStreamSender(info.multicastIp, info.multicastPort,
-                    (byte) info.senderId, local);
-            receiver = new UDPStreamReceiver(info.multicastIp, info.multicastPort, this::onMedia, local);
+                    (byte) info.senderId, local, info.mediaKey);
+            receiver = new UDPStreamReceiver(info.multicastIp, info.multicastPort, this::onMedia, local, info.mediaKey);
             receiver.start();
 
             if (iAmStreamer) {

@@ -909,3 +909,28 @@ files: README.md, docs/screenshots/*.png (11 ảnh), PROGRESS.md, WORKLOG.md
 next: Người dùng kiểm tra giao diện README.md và yêu cầu commit/push khi sẵn sàng.
 verify: Đã kiểm tra 11/11 đường dẫn `docs/screenshots/*.png` trong README.md tồn tại (Test-Path = True); `git status --short` sạch (`M README.md`, `M WORKLOG.md`, `M PROGRESS.md`, `?? docs/screenshots/`). Chỉ sửa tài liệu/ảnh, không sửa code Java.
 ngoài-repo: none
+
+
+## antigravity · 2026-12-14T16:50+07:00 · task: security-tls-aesgcm-ratelimit
+status: in-progress
+doing: Đưa docs/report/ vào .gitignore và triển khai 3 lớp bảo mật (TLS 1.3/1.2 + TOFU cho TCP, AES-128-GCM cho UDP multicast media, AuthRateLimiter chống brute-force).
+files: .gitignore, .agents/context/architecture.md, docs/flows/message-catalog.md, server/core/{TlsConfig,AuthRateLimiter,ServerRuntime,ServerManager,ClientHandler,GroupHandler,AccountHandler,ServerLogicSelfCheck}.java, common/protocol/MediaCipher.java, client/network/{TlsClientFactory,TCPConnection}.java, client/udp/{UDPStreamSender,UDPStreamReceiver}.java, client/ui/v2/{api/StreamInfo,net/BackendMessageRouter,media/MediaEngine}.java
+next:
+  1. Cập nhật .gitignore, ADR #35 trong architecture.md, docs/flows/message-catalog.md
+  2. Lớp A: TlsConfig + TlsClientFactory (TLS 1.3/1.2 + TOFU pinning) vào ServerRuntime & TCPConnection
+  3. Lớp B: MediaCipher (AES-128-GCM) + key lifecycle trong ServerManager + ClientHandler/GroupHandler + UDPStreamSender/Receiver + MediaEngine
+  4. Lớp C: AuthRateLimiter vào ClientHandler & AccountHandler
+  5. Cập nhật ServerLogicSelfCheck, chạy clean package + 4 self-checks
+verify: chưa chạy
+ngoài-repo: none
+
+
+## antigravity · 2026-12-14T17:00+07:00 · task: security-tls-aesgcm-ratelimit
+status: done
+doing: Hoàn thành đưa docs/report/ & server_keystore.p12 vào .gitignore và triển khai 3 lớp bảo mật (ADR #35): TLS 1.3/1.2 + TOFU Pinning cho TCP control plane, AES-128-GCM mức frame cho UDP multicast media, và AuthRateLimiter chống brute-force.
+files: .gitignore, .agents/context/architecture.md (ADR #35), docs/flows/message-catalog.md, PROGRESS.md, WORKLOG.md, common/protocol/MediaCipher.java, server/core/{TlsConfig,AuthRateLimiter,ServerRuntime,ServerManager,ClientHandler,GroupHandler,AccountHandler,ServerLogicSelfCheck}.java, client/network/{TlsClientFactory,TCPConnection}.java, client/udp/{UDPStreamSender,UDPStreamReceiver}.java, client/ui/v2/{api/StreamInfo,net/BackendMessageRouter,media/MediaEngine,dev/SecurityAndLogicSelfCheck}.java
+next:
+  1. Người dùng chạy thử Server Console + 2 Client trên LAN để nghiệm thu thực tế luồng TLS TOFU, gọi/room AES-128-GCM, và kiểm tra rate-limit.
+  2. Cập nhật báo cáo trong docs/report/ (nếu cần) và yêu cầu commit khi sẵn sàng.
+verify: `.\mvnw.cmd clean package` = BUILD SUCCESS (8.885s, 172 source files, target/LANCord.jar); `ServerLogicSelfCheck` = 0 failures (TLSv1.3 handshake + MediaCipher AES-GCM + mediaKey lifecycle + AuthRateLimiter); `SecurityAndLogicSelfCheck` = 0 failures (TOFU pinning/MITM reject + STREAM_STARTED mediaKey); `ServerConsoleVisualCheck` = 9/9 PASS (0 failures); `ComposerVisualCheck` = 4/4 PASS-CHECK (0 failures); `git status --short` xác nhận `docs/report/` và `server_keystore.p12` đã được ignore.
+ngoài-repo: none

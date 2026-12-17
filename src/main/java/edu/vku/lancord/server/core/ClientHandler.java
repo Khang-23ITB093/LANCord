@@ -335,9 +335,18 @@ public class ClientHandler implements Runnable {
             sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Username and password are required")));
             return;
         }
+        long retryAfterSec = AuthRateLimiter.checkLoginRetryAfterSec(remoteAddress, username);
+        if (retryAfterSec > 0) {
+            ServerEventBus.publish(EventKind.LOGIN_FAIL, username,
+                    "bị tạm khoá do thử sai nhiều lần · " + remoteAddress);
+            sendMessage(new Message(MessageType.ERROR,
+                    JsonUtil.valueToTree("Too many failed login attempts. Try again in " + retryAfterSec + " seconds")));
+            return;
+        }
         User u = UserRepo.findByUsername(username);
 
         if (u == null || !org.mindrot.jbcrypt.BCrypt.checkpw(password, u.getPasswordHash())) {
+            AuthRateLimiter.recordLoginFailure(remoteAddress, username);
             ServerEventBus.publish(EventKind.LOGIN_FAIL, username,
                     "sai mật khẩu hoặc không tồn tại · " + remoteAddress);
             sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Invalid username or password")));
@@ -346,6 +355,7 @@ public class ClientHandler implements Runnable {
 
         this.user = u;
         if (ServerManager.registerUser(u, this)) {
+            AuthRateLimiter.resetLogin(remoteAddress, username);
             ServerEventBus.publish(EventKind.LOGIN_OK, u.getUsername(), "#" + u.getId() + " · " + remoteAddress);
             ProfileView profile = ProfileRepo.getProfile(u.getId());
             sendMessage(new Message(MessageType.LOGIN_RESP, JsonUtil.valueToTree(profile != null ? profile : u)));
@@ -365,6 +375,13 @@ public class ClientHandler implements Runnable {
         }
         String username = payload.path("username").asText("").trim();
         String password = payload.path("password").asText("");
+        if (AuthRateLimiter.checkAndRecordRegister(remoteAddress) > 0) {
+            ServerEventBus.publish(EventKind.REGISTER_FAIL, username,
+                    "vượt giới hạn đăng ký từ " + remoteAddress);
+            sendMessage(new Message(MessageType.ERROR,
+                    JsonUtil.valueToTree("Too many registration attempts. Please try again later")));
+            return;
+        }
 //        if (username.length() < 3 || username.length() > 50 || username.contains(" ")) {
 //            sendMessage(new Message(MessageType.ERROR, JsonUtil.valueToTree("Username must be 3-50 non-space characters")));
 //            return;
@@ -679,6 +696,7 @@ public class ClientHandler implements Runnable {
         int groupId = ch.getGroupId();
         
         String ip = ServerManager.getMulticastIpForChannel(channelId);
+        String mediaKey = ServerManager.getMediaKeyForChannel(channelId);
         int port = 9999;
         byte senderId = ServerManager.assignSenderId(channelId, user.getId());
         
@@ -690,6 +708,7 @@ public class ClientHandler implements Runnable {
         notifyNode.put("groupId", groupId);
         notifyNode.put("multicastIp", ip);
         notifyNode.put("multicastPort", port);
+        notifyNode.put("mediaKey", mediaKey);
         notifyNode.put("senderId", senderId);
         notifyNode.put("userId", user.getId());
         notifyNode.set("streamerNames", JsonUtil.valueToTree(streamers));
@@ -795,7 +814,9 @@ public class ClientHandler implements Runnable {
         
         // Giữ channelId dương tương thích payload cũ, nhưng cấp phát multicast IP theo namespace riêng "DM:min_max".
         int channelId = callerId;
-        String ip = ServerManager.allocateMulticastIp(ServerManager.dmNamespaceKey(callerId, receiverId));
+        String dmNs = ServerManager.dmNamespaceKey(callerId, receiverId);
+        String ip = ServerManager.allocateMulticastIp(dmNs);
+        String mediaKey = ServerManager.getMediaKey(dmNs);
         int port = 9999;
 
         ObjectNode callerNode = JsonUtil.createObjectNode();
@@ -803,6 +824,7 @@ public class ClientHandler implements Runnable {
         callerNode.put("groupId", 0);           // 0 = DM
         callerNode.put("multicastIp", ip);
         callerNode.put("multicastPort", port);
+        callerNode.put("mediaKey", mediaKey);
         callerNode.put("senderId", (byte) 1);
         callerNode.put("userId", callerId);
         callerNode.put("otherUserId", receiverId);
@@ -813,6 +835,7 @@ public class ClientHandler implements Runnable {
         receiverNode.put("groupId", 0);         // 0 = DM
         receiverNode.put("multicastIp", ip);
         receiverNode.put("multicastPort", port);
+        receiverNode.put("mediaKey", mediaKey);
         receiverNode.put("senderId", (byte) 2);
         receiverNode.put("userId", receiverId);
         receiverNode.put("otherUserId", callerId);
@@ -870,6 +893,7 @@ public class ClientHandler implements Runnable {
         // If it's a GROUP and there's an active stream, notify the user so they can join/see the UI
         if ("GROUP".equals(type) && ServerManager.isStreamActive(contextId)) {
             String ip = ServerManager.getMulticastIpForChannel(contextId);
+            String mediaKey = ServerManager.getMediaKeyForChannel(contextId);
             Map<Byte, String> streamers = ServerManager.getActiveStreamers(contextId);
             
             ObjectNode notifyNode = JsonUtil.createObjectNode();
@@ -877,6 +901,7 @@ public class ClientHandler implements Runnable {
             notifyNode.put("groupId", groupChannel.getGroupId());
             notifyNode.put("multicastIp", ip);
             notifyNode.put("multicastPort", 9999);
+            notifyNode.put("mediaKey", mediaKey);
             notifyNode.put("senderId", 0);
             notifyNode.put("userId", -1); // -1 = join-existing-stream event; client joins as viewer only
             notifyNode.set("streamerNames", JsonUtil.valueToTree(streamers));

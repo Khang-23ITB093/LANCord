@@ -2,6 +2,8 @@ package edu.vku.lancord.client.ui.v2.dev;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.vku.lancord.client.network.TCPConnection;
+import edu.vku.lancord.client.network.TlsClientFactory;
+import edu.vku.lancord.client.ui.v2.api.StreamInfo;
 import edu.vku.lancord.client.ui.v2.app.AppBootstrap;
 import edu.vku.lancord.client.ui.v2.components.DelayedActionButton;
 import edu.vku.lancord.client.ui.v2.components.GroupCard;
@@ -22,6 +24,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import java.security.cert.CertificateException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -55,6 +58,7 @@ public class SecurityAndLogicSelfCheck {
                 AppBootstrap.applyStylesheets(scene);
                 testDelayedActionButton(scene);
                 testGroupCardStates();
+                testTofuPinning();
                 testRouterAndCallbackSync(fxTestsDone);
             } catch (Throwable t) {
                 t.printStackTrace();
@@ -116,6 +120,32 @@ public class SecurityAndLogicSelfCheck {
         check("GroupCard BANNED shows disabled Banned", btn != null && "Banned".equals(btn.getText()) && btn.isDisabled());
     }
 
+    private static void testTofuPinning() {
+        String testHost = "selfcheck-tofu.lancord.local";
+        int testPort = 18888;
+        String fp1 = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99";
+        String fp2 = "11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF:11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF";
+        TlsClientFactory.clearPin(testHost, testPort);
+        try {
+            TlsClientFactory.verifyOrPinFingerprint(testHost, testPort, fp1);
+            check("TOFU pins first certificate fingerprint",
+                    fp1.equalsIgnoreCase(TlsClientFactory.getPinnedFingerprint(testHost, testPort)));
+            TlsClientFactory.verifyOrPinFingerprint(testHost, testPort, fp1);
+            check("TOFU accepts matching certificate fingerprint", true);
+            boolean mitmRejected = false;
+            try {
+                TlsClientFactory.verifyOrPinFingerprint(testHost, testPort, fp2);
+            } catch (CertificateException expected) {
+                mitmRejected = true;
+            }
+            check("TOFU rejects changed certificate fingerprint", mitmRejected);
+        } catch (CertificateException e) {
+            check("TOFU unexpected exception", false);
+        } finally {
+            TlsClientFactory.clearPin(testHost, testPort);
+        }
+    }
+
     private static void testRouterAndCallbackSync(CountDownLatch doneLatch) {
         AppState.getInstance().resetSession();
         NetworkBackend backend = NetworkBackend.getInstance();
@@ -135,6 +165,18 @@ public class SecurityAndLogicSelfCheck {
 
         AtomicInteger membershipChangedCount = new AtomicInteger(0);
         var sub = backend.onGroupMembershipChanged(membershipChangedCount::incrementAndGet);
+        AtomicReference<StreamInfo> streamStarted = new AtomicReference<>();
+        var streamSub = backend.onStreamStarted(streamStarted::set);
+
+        ObjectNode started = JsonUtil.createObjectNode();
+        started.put("channelId", 5);
+        started.put("groupId", 2);
+        started.put("multicastIp", "230.0.0.10");
+        started.put("multicastPort", 9999);
+        started.put("mediaKey", "MDEyMzQ1Njc4OWFiY2RlZg==");
+        started.put("senderId", 3);
+        started.put("userId", 1);
+        backend.simulateIncomingForTest(new Message(MessageType.STREAM_STARTED, started));
 
         ObjectNode declined = JsonUtil.createObjectNode();
         declined.put("groupId", 42);
@@ -160,6 +202,9 @@ public class SecurityAndLogicSelfCheck {
 
         // Step A: flush events above, then test joinGroup + ERROR
         Platform.runLater(() -> {
+            check("BackendMessageRouter parses STREAM_STARTED mediaKey",
+                    streamStarted.get() != null && "MDEyMzQ1Njc4OWFiY2RlZg==".equals(streamStarted.get().mediaKey));
+            streamSub.close();
             check("Declined cleared selectedGroup", AppState.getInstance().getSelectedGroup() == null);
             check("Membership changed fired on decline + approve + left + joinResp", membershipChangedCount.get() >= 4);
             check("cancelGroupJoinStatus received JOINED", "JOINED".equals(cancelStatus.get()));
