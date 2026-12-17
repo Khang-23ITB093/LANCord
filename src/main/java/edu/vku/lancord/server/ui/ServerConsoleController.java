@@ -551,19 +551,26 @@ public class ServerConsoleController {
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
             while (interfaces.hasMoreElements()) {
                 NetworkInterface nic = interfaces.nextElement();
-                String nicName = nic.getName() == null ? "" : nic.getName().toLowerCase(Locale.ROOT);
+                String nicName = ((nic.getName() == null ? "" : nic.getName()) + " "
+                        + (nic.getDisplayName() == null ? "" : nic.getDisplayName())).toLowerCase(Locale.ROOT);
                 if (!nic.isUp() || nic.isLoopback() || nic.isVirtual()) {
                     continue;
                 }
-                if (nicName.startsWith("vbox") || nicName.startsWith("vmnet")
-                        || nicName.contains("vmware") || nicName.contains("wsl")
-                        || nicName.contains("docker") || nicName.contains("veth")) {
+                if (nicName.contains("virtualbox") || nicName.contains("host-only") || nicName.contains("vbox")
+                        || nicName.contains("vmnet") || nicName.contains("vmware") || nicName.contains("wsl")
+                        || nicName.contains("docker") || nicName.contains("hyper-v")
+                        || nicName.contains("vethernet") || nicName.contains("veth")
+                        || nicName.contains("tailscale") || nicName.contains("radmin")
+                        || nicName.contains("hamachi") || nicName.contains("zerotier")
+                        || nicName.contains("npcap") || nicName.contains("bluetooth")
+                        || nicName.contains("wi-fi direct") || nicName.contains("loopback")
+                        || nicName.contains("tap") || nicName.contains("tun")) {
                     continue;
                 }
                 Enumeration<InetAddress> addresses = nic.getInetAddresses();
                 while (addresses.hasMoreElements()) {
                     InetAddress address = addresses.nextElement();
-                    if (address instanceof Inet4Address && !address.isLoopbackAddress()) {
+                    if (address instanceof Inet4Address && !address.isLoopbackAddress() && !address.isLinkLocalAddress()) {
                         String ip = address.getHostAddress();
                         if (!found.contains(ip)) {
                             found.add(ip);

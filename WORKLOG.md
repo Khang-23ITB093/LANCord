@@ -909,3 +909,26 @@ files: README.md, docs/screenshots/*.png (11 ảnh), PROGRESS.md, WORKLOG.md
 next: Người dùng kiểm tra giao diện README.md và yêu cầu commit/push khi sẵn sàng.
 verify: Đã kiểm tra 11/11 đường dẫn `docs/screenshots/*.png` trong README.md tồn tại (Test-Path = True); `git status --short` sạch (`M README.md`, `M WORKLOG.md`, `M PROGRESS.md`, `?? docs/screenshots/`). Chỉ sửa tài liệu/ảnh, không sửa code Java.
 ngoài-repo: none
+
+
+## antigravity · 2026-12-17T13:30+07:00 · task: fix-lan-call-media-multicast-fallback
+status: in-progress
+doing: Sửa lỗi gọi DM/Room giữa 2 máy 2 IP trên mạng LAN không hiển thị video/màn hình: gia cố UDP (buffer, pacing, decode async, IPv4, lọc card ảo), bổ sung trường additive peerIp/peerIps để auto-fallback sang P2P UDP Unicast trên port 9999 khi Wi-Fi chặn multicast.
+files: .agents/context/architecture.md, docs/flows/message-catalog.md, server/core/{ClientHandler,GroupHandler,ServerLogicSelfCheck}.java, client/udp/{UDPStreamSender,UDPStreamReceiver}.java, client/ui/v2/{api/StreamInfo,net/BackendMessageRouter,media/MediaEngine,dev/SecurityAndLogicSelfCheck}.java, client/{Launcher,ClientMain}.java, run-client-v2.bat, client/network/TCPConnection.java, server/ui/ServerConsoleController.java, client/media/{ScreenCaptureThread,WebcamCaptureThread}.java
+next:
+  1. Ghi Decision #35 vào architecture.md và cập nhật docs/flows/message-catalog.md
+  2. Server gửi kèm trường additive peerIp (STREAM_STARTED) và peerIps (ROOM_STATE)
+  3. Gia cố UDPStreamSender/Receiver + async decode + auto-fallback P2P unicast trong MediaEngine
+  4. Bật preferIPv4Stack=true, lọc đầy đủ card mạng ảo, tối ưu JPEG ScreenCapture & chọn viewSize Webcam
+  5. Bổ sung self-check, chạy mvnw clean package và self-checks, đóng block done + PROGRESS.md
+verify: chưa chạy
+ngoài-repo: none
+
+
+## antigravity · 2026-12-17T13:33+07:00 · task: fix-lan-call-media-multicast-fallback
+status: done
+doing: Hoàn thành sửa lỗi gọi DM/Room giữa 2 máy 2 IP trên mạng LAN không hiển thị video/màn hình: bổ sung trường additive peerIp/peerIps (ADR #35), gia cố buffer UDP + pacing + giải mã video bất đồng bộ, tự động fallback sang P2P UDP Unicast trên port 9999 khi multicast im lặng sau 1,5s, bật preferIPv4Stack=true, lọc đầy đủ card ảo (VirtualBox Host-Only, link-local), tối ưu JPEG ScreenCapture và chọn viewSize webcam linh hoạt.
+files: sửa .agents/context/architecture.md (ADR #35), docs/flows/message-catalog.md, WORKLOG.md, PROGRESS.md, ClientHandler.java, GroupHandler.java, ServerLogicSelfCheck.java, UDPStreamSender.java, UDPStreamReceiver.java, StreamInfo.java, BackendMessageRouter.java, MediaEngine.java, Launcher.java, ClientMain.java, run-client-v2.bat, TCPConnection.java, ServerConsoleController.java, ScreenCaptureThread.java, WebcamCaptureThread.java, SecurityAndLogicSelfCheck.java
+next: Người dùng copy target\LANCord.jar mới nhất sang máy LAN kia, mở firewall UDP 9999 (hoặc đặt Wi-Fi Private) và gọi thử DM/Room giữa 2 máy; commit khi sẵn sàng.
+verify: `.\mvnw.cmd clean package` = BUILD SUCCESS (18.522 s, 168 source files, target\LANCord.jar); `ServerLogicSelfCheck` = 21/21 PASS (0 failures, ExitCode 0); `SecurityAndLogicSelfCheck` = 21/21 PASS (0 failures, ExitCode 0). Chưa chạy test GUI thực tế trên 2 máy LAN vật lý.
+ngoài-repo: none

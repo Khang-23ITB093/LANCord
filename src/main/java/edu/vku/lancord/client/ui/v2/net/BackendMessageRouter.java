@@ -441,8 +441,17 @@ class BackendMessageRouter {
                     case ROOM_STATE -> {
                         JsonNode rsn = p.has("roomState") ? p.get("roomState") : p;
                         RoomState rs = JsonUtil.treeToValue(rsn, RoomState.class);
+                        int chId = p.path("channelId").asInt(rs != null ? rs.getChannelId() : 0);
+                        List<String> peerIps = null;
+                        if (p.has("peerIps") && p.get("peerIps").isArray()) {
+                            peerIps = new java.util.ArrayList<>();
+                            for (JsonNode ipNode : p.get("peerIps")) {
+                                if (ipNode.isTextual()) {
+                                    peerIps.add(ipNode.asText());
+                                }
+                            }
+                        }
                         if (p.hasNonNull("multicastIp")) {
-                            int chId = p.path("channelId").asInt(rs != null ? rs.getChannelId() : 0);
                             String ip = p.get("multicastIp").asText();
                             // Chỉ lấy senderId của chính mình (tránh bị broadcast join của người khác ghi đè!).
                             int mySid = 0;
@@ -456,13 +465,15 @@ class BackendMessageRouter {
                                 }
                             }
                             if (mySid > 0) {
-                                edu.vku.lancord.client.ui.v2.media.MediaEngine.get().setRoomTransport(chId, ip, mySid);
+                                edu.vku.lancord.client.ui.v2.media.MediaEngine.get().setRoomTransport(chId, ip, mySid, peerIps);
                             } else if (rs != null && p.has("senderId") && edu.vku.lancord.client.ui.v2.media.MediaEngine.get().getMyRoomSenderId() == 0) {
                                 int fallbackSid = p.path("senderId").asInt(0);
                                 if (fallbackSid > 0) {
-                                    edu.vku.lancord.client.ui.v2.media.MediaEngine.get().setRoomTransport(chId, ip, fallbackSid);
+                                    edu.vku.lancord.client.ui.v2.media.MediaEngine.get().setRoomTransport(chId, ip, fallbackSid, peerIps);
                                 }
                             }
+                        } else if (peerIps != null && chId > 0) {
+                            edu.vku.lancord.client.ui.v2.media.MediaEngine.get().updateRoomPeerIps(chId, peerIps);
                         }
                         if (p.hasNonNull("multicastIp")) {
                             Consumer<RoomState> cb = b.getAndClearPendingRoomState();
@@ -493,6 +504,7 @@ class BackendMessageRouter {
                         info.senderId = p.path("senderId").asInt();
                         info.userId = p.path("userId").asInt();
                         info.otherUserId = p.path("otherUserId").asInt();
+                        info.peerIp = p.path("peerIp").asText(null);
                         b.handleStreamStarted(info);
                     }
                     case STREAM_STOPPED -> {

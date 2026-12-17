@@ -3,6 +3,9 @@ package edu.vku.lancord.server.core;
 import edu.vku.lancord.common.model.RoomParticipant;
 import edu.vku.lancord.common.model.RoomState;
 
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -15,6 +18,7 @@ public class ServerLogicSelfCheck {
     public static void main(String[] args) {
         testFilenameSanitization();
         testServerManagerInvariants();
+        testResolvePeerLanIp();
         System.out.println("== ServerLogicSelfCheck failures: " + failures.get() + " ==");
         System.exit(failures.get() == 0 ? 0 : 1);
     }
@@ -72,5 +76,36 @@ public class ServerLogicSelfCheck {
         check("cancelled DM call cannot be accepted afterwards", !ServerManager.consumePendingDmCall(1, 2, true));
 
         ServerManager.resetForRestart();
+    }
+
+    private static void testResolvePeerLanIp() {
+        try (ServerSocket ss = new ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"));
+             Socket c1 = new Socket("127.0.0.1", ss.getLocalPort());
+             Socket s1 = ss.accept();
+             Socket c2 = new Socket("127.0.0.1", ss.getLocalPort());
+             Socket s2 = ss.accept()) {
+            ClientHandler lanPeer = new ClientHandler(s1) {
+                @Override public String getRemoteAddress() { return "10.205.185.99"; }
+                @Override public String getLocalAddress() { return "10.205.185.42"; }
+            };
+            ClientHandler localPeer = new ClientHandler(s2) {
+                @Override public String getRemoteAddress() { return "127.0.0.1"; }
+                @Override public String getLocalAddress() { return "127.0.0.1"; }
+            };
+            ClientHandler lanRecipient = new ClientHandler(s1) {
+                @Override public String getRemoteAddress() { return "10.205.185.99"; }
+                @Override public String getLocalAddress() { return "10.205.185.42"; }
+            };
+
+            check("resolvePeerLanIp keeps remote LAN IP",
+                    "10.205.185.99".equals(ClientHandler.resolvePeerLanIp(lanPeer, localPeer)));
+            check("resolvePeerLanIp substitutes server LAN IP for loopback peer",
+                    "10.205.185.42".equals(ClientHandler.resolvePeerLanIp(localPeer, lanRecipient)));
+            check("resolvePeerLanIp returns null when both peers loopback",
+                    ClientHandler.resolvePeerLanIp(localPeer, localPeer) == null);
+        } catch (Exception e) {
+            System.err.println("FAIL [resolvePeerLanIp exception]: " + e.getMessage());
+            failures.incrementAndGet();
+        }
     }
 }

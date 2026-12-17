@@ -9,6 +9,7 @@ public class StreamInfo {
     public int senderId;
     public int userId;
     public int otherUserId;
+    public String peerIp;
 
     public boolean isDirectMessage() {
         return groupId == 0;

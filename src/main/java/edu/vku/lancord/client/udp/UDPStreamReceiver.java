@@ -3,12 +3,16 @@ package edu.vku.lancord.client.udp;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.MulticastSocket;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.util.concurrent.*;
 
 public class UDPStreamReceiver {
-    private static final int BUFFER_SIZE     = 1412; // 1400 + 12 header
-    private static final int STALE_TIMEOUT_MS = 2000;
+    private static final int BUFFER_SIZE       = 2048;
+    private static final int RECEIVE_BUFFER_BYTES = 2 * 1024 * 1024;
+    private static final int STALE_TIMEOUT_MS  = 2000;
 
     private final MulticastSocket socket;
     private final InetAddress group;
@@ -16,8 +20,10 @@ public class UDPStreamReceiver {
     private final ConcurrentHashMap<String, FragmentBuffer> fragmentMap = new ConcurrentHashMap<>();
     private final ScheduledExecutorService staleCleanup;
     private volatile boolean running = false;
+    private volatile byte localSenderId = 0;
+    private volatile long lastRemotePacketAtMs = 0L;
     private Thread receiveThread;
-    private java.net.NetworkInterface netIf;
+    private NetworkInterface netIf;
 
     private MediaDispatcher dispatcher;
 
@@ -27,18 +33,33 @@ public class UDPStreamReceiver {
         this.dispatcher = dispatcher;
         this.socket     = new MulticastSocket(port);
         this.socket.setReuseAddress(true);
-        if (localInterface != null) {
-            this.socket.setInterface(localInterface);
-            this.netIf = java.net.NetworkInterface.getByInetAddress(localInterface);
+        try {
+            this.socket.setReceiveBufferSize(RECEIVE_BUFFER_BYTES);
+        } catch (SocketException e) {
+            System.err.println("[UDPStreamReceiver] Không đặt được SO_RCVBUF: " + e.getMessage());
         }
-        
-        if (this.netIf != null) {
-            this.socket.joinGroup(new java.net.InetSocketAddress(group, port), this.netIf);
+        if (localInterface != null) {
+            this.netIf = NetworkInterface.getByInetAddress(localInterface);
+            if (this.netIf != null) {
+                this.socket.setNetworkInterface(this.netIf);
+                this.socket.joinGroup(new InetSocketAddress(group, port), this.netIf);
+            } else {
+                this.socket.setInterface(localInterface);
+                this.socket.joinGroup(group);
+            }
         } else {
             this.socket.joinGroup(group);
         }
-        
+
         this.staleCleanup = Executors.newSingleThreadScheduledExecutor();
+    }
+
+    public void setLocalSenderId(byte senderId) {
+        this.localSenderId = senderId;
+    }
+
+    public long getLastRemotePacketAtMs() {
+        return lastRemotePacketAtMs;
     }
 
     public void start() {
@@ -54,30 +75,45 @@ public class UDPStreamReceiver {
         DatagramPacket pkt = new DatagramPacket(buf, buf.length);
         while (running) {
             try {
+                pkt.setLength(buf.length);
                 socket.receive(pkt);
                 processPacket(pkt);
             } catch (IOException e) {
                 if (running) {
                     System.err.println("UDP receive packet error: " + e.getMessage());
                 }
+            } catch (RuntimeException e) {
+                if (running) {
+                    System.err.println("UDP packet decode error: " + e.getMessage());
+                }
             }
         }
     }
 
     private void processPacket(DatagramPacket pkt) {
+        int pktLen = pkt.getLength();
+        if (pktLen < UDPHeader.HEADER_SIZE) return; // malformed
         byte[] data = pkt.getData();
-        if (pkt.getLength() < UDPHeader.HEADER_SIZE) return; // malformed
 
         UDPHeader.ParsedHeader h = UDPHeader.decode(data);
         int payloadStart = UDPHeader.HEADER_SIZE;
         int payloadLen   = Short.toUnsignedInt(h.payloadLen);
+        int totalFrags   = Short.toUnsignedInt(h.totalFrags);
+        int idx          = Short.toUnsignedInt(h.fragIndex);
+        if (payloadLen <= 0 || payloadStart + payloadLen > pktLen
+                || totalFrags <= 0 || idx < 0 || idx >= totalFrags) {
+            return;
+        }
+        if (localSenderId == 0 || h.senderId != localSenderId) {
+            lastRemotePacketAtMs = System.currentTimeMillis();
+        }
 
         byte[] payload = new byte[payloadLen];
         System.arraycopy(data, payloadStart, payload, 0, payloadLen);
 
         String key = h.senderId + ":" + Short.toUnsignedInt(h.seqId);
 
-        if (h.totalFrags == 1) {
+        if (totalFrags == 1) {
             // No fragmentation - dispatch immediately
             dispatcher.onMedia(h.senderId, h.mediaType, payload);
             return;
@@ -85,7 +121,9 @@ public class UDPStreamReceiver {
 
         FragmentBuffer buf = fragmentMap.computeIfAbsent(key, k -> new FragmentBuffer(h));
         synchronized (buf) {
-            int idx = Short.toUnsignedInt(h.fragIndex);
+            if (idx >= buf.fragments.length) {
+                return;
+            }
             if (buf.fragments[idx] == null) {
                 buf.fragments[idx] = payload;
                 buf.receivedCount++;

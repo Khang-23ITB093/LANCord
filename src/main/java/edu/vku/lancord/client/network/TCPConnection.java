@@ -123,18 +123,21 @@ public class TCPConnection {
                 while (interfaces.hasMoreElements()) {
                     java.net.NetworkInterface ni = interfaces.nextElement();
                     if (ni.isLoopback() || !ni.isUp() || ni.isVirtual()) continue;
-                    String name = (ni.getName() + " " + ni.getDisplayName()).toLowerCase();
-                    if (name.contains("vbox") || name.contains("vmware") || name.contains("wsl")
+                    String name = (ni.getName() + " " + ni.getDisplayName()).toLowerCase(java.util.Locale.ROOT);
+                    if (name.contains("virtualbox") || name.contains("host-only") || name.contains("vbox")
+                            || name.contains("vmware") || name.contains("vmnet") || name.contains("wsl")
                             || name.contains("docker") || name.contains("hyper-v")
-                            || name.contains("vethernet") || name.contains("tailscale")
+                            || name.contains("vethernet") || name.contains("veth") || name.contains("tailscale")
                             || name.contains("radmin") || name.contains("hamachi")
-                            || name.contains("zerotier") || name.contains("tap") || name.contains("tun")) {
+                            || name.contains("zerotier") || name.contains("npcap")
+                            || name.contains("bluetooth") || name.contains("wi-fi direct")
+                            || name.contains("loopback") || name.contains("tap") || name.contains("tun")) {
                         continue;
                     }
                     java.util.Enumeration<java.net.InetAddress> addresses = ni.getInetAddresses();
                     while (addresses.hasMoreElements()) {
                         java.net.InetAddress ia = addresses.nextElement();
-                        if (ia instanceof java.net.Inet4Address) {
+                        if (ia instanceof java.net.Inet4Address && !ia.isLinkLocalAddress()) {
                             if (ia.isSiteLocalAddress()) {
                                 return ia;
                             }

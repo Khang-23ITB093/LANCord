@@ -17,5 +17,5 @@ if defined JAVA_HOME if exist "%JAVA_HOME%\bin\javaw.exe" (
 )
 
 rem Start Client UI v2 in background without black window
-start "" "%JAVA_BIN%" -Dlancord.ui=v2 -jar "target\LANCord.jar" v2 %*
+start "" "%JAVA_BIN%" -Djava.net.preferIPv4Stack=true -Dlancord.ui=v2 -jar "target\LANCord.jar" v2 %*
 exit /b 0

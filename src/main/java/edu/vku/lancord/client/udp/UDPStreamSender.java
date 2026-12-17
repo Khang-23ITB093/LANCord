@@ -4,26 +4,87 @@ import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
 import java.net.MulticastSocket;
+import java.net.NetworkInterface;
+import java.net.SocketException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 
 public class UDPStreamSender {
     private static final int MAX_PAYLOAD = 1388; // 1400 - 12 (header)
+    private static final int SEND_BUFFER_BYTES = 1024 * 1024;
+    private static final long PACE_NANOS = 250_000L;
 
     private final MulticastSocket socket;
     private final InetAddress group;
     private final int port;
+    private final InetAddress localInterface;
     private volatile byte senderId;
+    private volatile List<InetAddress> unicastPeers = List.of();
+    private volatile boolean useUnicastFallback = false;
     private final AtomicInteger seqIdCounter = new AtomicInteger(0);
 
     public UDPStreamSender(String multicastIp, int port, byte senderId, InetAddress localInterface) throws IOException {
         this.group    = InetAddress.getByName(multicastIp);
         this.port     = port;
         this.senderId = senderId;
+        this.localInterface = localInterface;
         this.socket   = new MulticastSocket();
+        try {
+            this.socket.setSendBufferSize(SEND_BUFFER_BYTES);
+        } catch (SocketException e) {
+            System.err.println("[UDPStreamSender] Không đặt được SO_SNDBUF: " + e.getMessage());
+        }
         if (localInterface != null) {
-            this.socket.setInterface(localInterface);
+            NetworkInterface ni = NetworkInterface.getByInetAddress(localInterface);
+            if (ni != null) {
+                this.socket.setNetworkInterface(ni);
+            } else {
+                this.socket.setInterface(localInterface);
+            }
         }
         this.socket.setTimeToLive(32); // limit to LAN; increase for WAN
+    }
+
+    public void setUnicastPeers(List<String> peerIps) {
+        if (peerIps == null || peerIps.isEmpty()) {
+            this.unicastPeers = List.of();
+            return;
+        }
+        List<InetAddress> resolved = new ArrayList<>();
+        for (String raw : peerIps) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            try {
+                InetAddress addr = InetAddress.getByName(raw.trim());
+                if (addr.isLoopbackAddress()) {
+                    continue;
+                }
+                if (localInterface != null && localInterface.equals(addr)) {
+                    continue;
+                }
+                if (!resolved.contains(addr)) {
+                    resolved.add(addr);
+                }
+            } catch (IOException e) {
+                System.err.println("[UDPStreamSender] Địa chỉ peer không hợp lệ '" + raw + "': " + e.getMessage());
+            }
+        }
+        this.unicastPeers = List.copyOf(resolved);
+    }
+
+    public void setUseUnicastFallback(boolean enabled) {
+        this.useUnicastFallback = enabled;
+    }
+
+    public boolean isUseUnicastFallback() {
+        return useUnicastFallback;
+    }
+
+    public boolean hasUnicastPeers() {
+        return !unicastPeers.isEmpty();
     }
 
     public String getIp() {
@@ -51,12 +112,14 @@ public class UDPStreamSender {
     }
 
     private void sendFragmented(byte mediaType, byte[] data, boolean isKeyframe) throws IOException {
-        if (senderId == 0) {
+        if (senderId == 0 || data == null || data.length == 0) {
             // Cannot send if we haven't been assigned a senderId by the server
             return;
         }
         int totalFrags = (int) Math.ceil((double) data.length / MAX_PAYLOAD);
         short seqId    = (short) (seqIdCounter.getAndIncrement() & 0xFFFF);
+        List<InetAddress> targets = useUnicastFallback ? unicastPeers : List.of();
+        boolean unicast = !targets.isEmpty();
 
         for (int i = 0; i < totalFrags; i++) {
             int offset = i * MAX_PAYLOAD;
@@ -73,7 +136,16 @@ public class UDPStreamSender {
             System.arraycopy(header, 0, packet, 0, UDPHeader.HEADER_SIZE);
             System.arraycopy(data,   offset, packet, UDPHeader.HEADER_SIZE, len);
 
-            socket.send(new DatagramPacket(packet, packet.length, group, port));
+            if (unicast) {
+                for (InetAddress peer : targets) {
+                    socket.send(new DatagramPacket(packet, packet.length, peer, port));
+                }
+            } else {
+                socket.send(new DatagramPacket(packet, packet.length, group, port));
+            }
+            if (totalFrags > 8 && (i & 7) == 7) {
+                LockSupport.parkNanos(PACE_NANOS);
+            }
         }
     }
 

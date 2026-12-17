@@ -37,6 +37,15 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -90,6 +99,17 @@ public final class MediaEngine {
     private String roomMulticastIp;
     private int roomChannelId;
     private byte roomSenderId;
+    private List<String> roomPeerIps = List.of();
+    private ScheduledExecutorService transportMonitor;
+    private volatile long mediaStartedAtMs;
+
+    private final ExecutorService videoDecoder = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "Media-Video-Decode");
+        t.setDaemon(true);
+        return t;
+    });
+    private final ConcurrentHashMap<Byte, byte[]> pendingVideoFrames = new ConcurrentHashMap<>();
+    private final AtomicBoolean decodeRunning = new AtomicBoolean(false);
 
     private EventSubscription streamStartedSub;
     private EventSubscription streamStoppedSub;
@@ -149,10 +169,40 @@ public final class MediaEngine {
     }
 
     public void setRoomTransport(int channelId, String multicastIp, int senderId) {
+        setRoomTransport(channelId, multicastIp, senderId, List.of());
+    }
+
+    public void setRoomTransport(int channelId, String multicastIp, int senderId, List<String> peerIps) {
         this.roomChannelId = channelId;
         this.roomMulticastIp = multicastIp;
         if (senderId > 0) {
             this.roomSenderId = (byte) senderId;
+        }
+        if (peerIps != null) {
+            this.roomPeerIps = List.copyOf(peerIps);
+            if (joined && "GROUP".equals(contextType) && this.channelId == channelId && sender != null) {
+                boolean hadPeers = sender.hasUnicastPeers();
+                sender.setUnicastPeers(this.roomPeerIps);
+                if (!hadPeers && sender.hasUnicastPeers()) {
+                    mediaStartedAtMs = System.currentTimeMillis();
+                }
+            }
+        }
+    }
+
+    public void updateRoomPeerIps(int channelId, List<String> peerIps) {
+        if (peerIps == null) {
+            return;
+        }
+        if (this.roomChannelId == channelId || ("GROUP".equals(contextType) && this.channelId == channelId)) {
+            this.roomPeerIps = List.copyOf(peerIps);
+            if (joined && "GROUP".equals(contextType) && this.channelId == channelId && sender != null) {
+                boolean hadPeers = sender.hasUnicastPeers();
+                sender.setUnicastPeers(this.roomPeerIps);
+                if (!hadPeers && sender.hasUnicastPeers()) {
+                    mediaStartedAtMs = System.currentTimeMillis();
+                }
+            }
         }
     }
 
@@ -179,6 +229,7 @@ public final class MediaEngine {
         this.roomChannelId = 0;
         this.roomMulticastIp = null;
         this.roomSenderId = 0;
+        this.roomPeerIps = List.of();
     }
 
     public void ensureRoomMediaJoined(int channelId, int groupId, String roomName) {
@@ -216,6 +267,7 @@ public final class MediaEngine {
             }
             sender = new UDPStreamSender(roomMulticastIp, 9999, roomSenderId, local);
             receiver = new UDPStreamReceiver(roomMulticastIp, 9999, this::onMedia, local);
+            configureTransportAndMonitor(sender, receiver, roomPeerIps);
             receiver.start();
             if (wantMic) {
                 startAudioCapture();
@@ -244,6 +296,7 @@ public final class MediaEngine {
         this.roomChannelId = 0;
         this.roomMulticastIp = null;
         this.roomSenderId = 0;
+        this.roomPeerIps = List.of();
         notifyStateHandlers();
     }
 
@@ -495,6 +548,8 @@ public final class MediaEngine {
             sender = new UDPStreamSender(info.multicastIp, info.multicastPort,
                     (byte) info.senderId, local);
             receiver = new UDPStreamReceiver(info.multicastIp, info.multicastPort, this::onMedia, local);
+            List<String> peers = (info.peerIp == null || info.peerIp.isBlank()) ? List.of() : List.of(info.peerIp);
+            configureTransportAndMonitor(sender, receiver, peers);
             receiver.start();
 
             if (iAmStreamer) {
@@ -624,6 +679,36 @@ public final class MediaEngine {
         if (mediaType != UDPHeader.MEDIA_WEBCAM && mediaType != UDPHeader.MEDIA_SCREEN) {
             return;
         }
+        pendingVideoFrames.put(senderId, data);
+        scheduleVideoDecode();
+    }
+
+    private void scheduleVideoDecode() {
+        if (decodeRunning.compareAndSet(false, true)) {
+            videoDecoder.execute(this::drainPendingVideoFrames);
+        }
+    }
+
+    private void drainPendingVideoFrames() {
+        try {
+            while (joined && !pendingVideoFrames.isEmpty()) {
+                for (Byte sid : new ArrayList<>(pendingVideoFrames.keySet())) {
+                    byte[] frameData = pendingVideoFrames.remove(sid);
+                    if (frameData == null || !joined) {
+                        continue;
+                    }
+                    decodeAndDispatchFrame(sid, frameData);
+                }
+            }
+        } finally {
+            decodeRunning.set(false);
+            if (joined && !pendingVideoFrames.isEmpty()) {
+                scheduleVideoDecode();
+            }
+        }
+    }
+
+    private void decodeAndDispatchFrame(byte senderId, byte[] data) {
         try {
             BufferedImage buffered = ImageIO.read(new ByteArrayInputStream(data));
             if (buffered == null) {
@@ -646,7 +731,68 @@ public final class MediaEngine {
         }
     }
 
+    private void configureTransportAndMonitor(UDPStreamSender s, UDPStreamReceiver r, List<String> peerIps) {
+        s.setUnicastPeers(peerIps);
+        r.setLocalSenderId(s.getSenderId());
+        mediaStartedAtMs = System.currentTimeMillis();
+
+        String mode = resolveMediaMode();
+        if ("unicast".equals(mode)) {
+            if (s.hasUnicastPeers()) {
+                s.setUseUnicastFallback(true);
+            }
+            return;
+        }
+        if ("multicast".equals(mode)) {
+            return;
+        }
+        stopTransportMonitor();
+        transportMonitor = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread t = new Thread(task, "Media-Transport-Monitor");
+            t.setDaemon(true);
+            return t;
+        });
+        transportMonitor.scheduleAtFixedRate(() -> {
+            if (sender != s || receiver != r || !joined) {
+                stopTransportMonitor();
+                return;
+            }
+            if (r.getLastRemotePacketAtMs() > 0L) {
+                stopTransportMonitor();
+                return;
+            }
+            if (s.hasUnicastPeers() && !s.isUseUnicastFallback()
+                    && (System.currentTimeMillis() - mediaStartedAtMs) >= 1500L) {
+                s.setUseUnicastFallback(true);
+                System.out.println("[MediaEngine] Multicast silent after 1.5s, switched to P2P UDP unicast fallback");
+                stopTransportMonitor();
+            }
+        }, 750L, 750L, TimeUnit.MILLISECONDS);
+    }
+
+    private void stopTransportMonitor() {
+        ScheduledExecutorService mon = transportMonitor;
+        transportMonitor = null;
+        if (mon != null) {
+            mon.shutdownNow();
+        }
+    }
+
+    private static String resolveMediaMode() {
+        String prop = System.getProperty("lancord.media.mode");
+        if (prop != null && !prop.isBlank()) {
+            return prop.trim().toLowerCase(Locale.ROOT);
+        }
+        String env = System.getenv("LANCORD_MEDIA_MODE");
+        if (env != null && !env.isBlank()) {
+            return env.trim().toLowerCase(Locale.ROOT);
+        }
+        return "auto";
+    }
+
     private void stopMediaResourcesOnly() {
+        stopTransportMonitor();
+        pendingVideoFrames.clear();
         stopWebcamCapture();
         stopScreenCapture();
         if (audio != null) {

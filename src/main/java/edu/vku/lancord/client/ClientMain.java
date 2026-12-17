@@ -30,6 +30,9 @@ public class ClientMain extends Application {
     }
 
     public static void main(String[] args) {
+        if (System.getProperty("java.net.preferIPv4Stack") == null) {
+            System.setProperty("java.net.preferIPv4Stack", "true");
+        }
         System.setProperty("lancord.ui", "v2");
         launch(args);
     }

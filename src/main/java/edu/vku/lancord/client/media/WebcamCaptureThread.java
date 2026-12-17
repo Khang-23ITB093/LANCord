@@ -54,7 +54,10 @@ public class WebcamCaptureThread extends Thread {
 
         try {
             if (cam.isOpen()) cam.close();
-            cam.setViewSize(new java.awt.Dimension(TARGET_WIDTH, TARGET_HEIGHT));
+            java.awt.Dimension chosenSize = selectViewSize(cam);
+            if (chosenSize != null) {
+                cam.setViewSize(chosenSize);
+            }
             cam.open();
 
             long frameDurationMs = 1000L / FPS_LIMIT;
@@ -127,6 +130,32 @@ public class WebcamCaptureThread extends Thread {
             w.close();
         }
         interrupt();
+    }
+
+    private static java.awt.Dimension selectViewSize(Webcam cam) {
+        java.awt.Dimension[] sizes = cam.getViewSizes();
+        if (sizes == null || sizes.length == 0) {
+            return null;
+        }
+        java.awt.Dimension bestFit = null;
+        java.awt.Dimension smallest = null;
+        for (java.awt.Dimension d : sizes) {
+            if (d == null) {
+                continue;
+            }
+            if (d.width == TARGET_WIDTH && d.height == TARGET_HEIGHT) {
+                return d;
+            }
+            if (d.width <= TARGET_WIDTH && d.height <= TARGET_HEIGHT) {
+                if (bestFit == null || (long) d.width * d.height > (long) bestFit.width * bestFit.height) {
+                    bestFit = d;
+                }
+            }
+            if (smallest == null || (long) d.width * d.height < (long) smallest.width * smallest.height) {
+                smallest = d;
+            }
+        }
+        return bestFit != null ? bestFit : smallest;
     }
 
     private byte[] toJpeg(BufferedImage img, float quality) {

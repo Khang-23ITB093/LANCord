@@ -9,7 +9,10 @@ import edu.vku.lancord.common.protocol.MessageType;
 import edu.vku.lancord.server.db.ChannelRepo;
 import edu.vku.lancord.server.db.GroupRepo;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 public class GroupHandler {
 
@@ -408,10 +411,17 @@ public class GroupHandler {
         res.set("roomState", JsonUtil.valueToTree(state));
 
         // Gửi thông tin IP và RoomState cho client tham gia, broadcast cho các thành viên khác
-        client.sendMessage(new Message(MessageType.ROOM_STATE, res));
+        ObjectNode selfRes = res.deepCopy();
+        selfRes.set("peerIps", JsonUtil.valueToTree(resolveRoomPeerIps(state, u.getId(), client)));
+        client.sendMessage(new Message(MessageType.ROOM_STATE, selfRes));
         for (int memberId : GroupRepo.getGroupMembers(groupId)) {
             if (memberId != u.getId()) {
-                ServerManager.sendToUser(memberId, new Message(MessageType.ROOM_STATE, res));
+                ClientHandler memberHandler = ServerManager.getHandler(memberId);
+                if (memberHandler != null) {
+                    ObjectNode memberRes = res.deepCopy();
+                    memberRes.set("peerIps", JsonUtil.valueToTree(resolveRoomPeerIps(state, memberId, memberHandler)));
+                    memberHandler.sendMessage(new Message(MessageType.ROOM_STATE, memberRes));
+                }
             }
         }
     }
@@ -432,12 +442,37 @@ public class GroupHandler {
         ObjectNode res = JsonUtil.createObjectNode();
         res.put("channelId", channelId);
         res.put("groupId", groupId);
-        if (remaining != null) {
-            res.set("roomState", JsonUtil.valueToTree(remaining));
-        } else {
-            res.set("roomState", JsonUtil.valueToTree(new RoomState(channelId, groupId, List.of(), 0)));
+        RoomState statePayload = remaining != null
+                ? remaining
+                : new RoomState(channelId, groupId, List.of(), 0);
+        res.set("roomState", JsonUtil.valueToTree(statePayload));
+        ServerManager.invalidateGroupCache(groupId);
+        for (int memberId : GroupRepo.getGroupMembers(groupId)) {
+            ClientHandler memberHandler = ServerManager.getHandler(memberId);
+            if (memberHandler != null) {
+                ObjectNode memberRes = res.deepCopy();
+                memberRes.set("peerIps", JsonUtil.valueToTree(resolveRoomPeerIps(statePayload, memberId, memberHandler)));
+                memberHandler.sendMessage(new Message(MessageType.ROOM_STATE, memberRes));
+            }
         }
-        broadcastToGroup(groupId, new Message(MessageType.ROOM_STATE, res));
+    }
+
+    private static List<String> resolveRoomPeerIps(RoomState state, int recipientUserId, ClientHandler recipientHandler) {
+        if (state == null || state.getParticipants() == null || state.getParticipants().isEmpty()) {
+            return List.of();
+        }
+        Set<String> uniqueIps = new LinkedHashSet<>();
+        for (RoomParticipant p : state.getParticipants()) {
+            if (p.getUserId() == recipientUserId) {
+                continue;
+            }
+            ClientHandler other = ServerManager.getHandler(p.getUserId());
+            String ip = ClientHandler.resolvePeerLanIp(other, recipientHandler);
+            if (ip != null && !ip.isBlank()) {
+                uniqueIps.add(ip);
+            }
+        }
+        return new ArrayList<>(uniqueIps);
     }
 
     /** Đồng bộ trạng thái Mic/Cam/Share Screen của thành viên trong bất kỳ Room nào. */

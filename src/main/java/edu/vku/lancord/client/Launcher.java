@@ -13,6 +13,9 @@ package edu.vku.lancord.client;
  */
 public class Launcher {
     public static void main(String[] args) {
+        if (System.getProperty("java.net.preferIPv4Stack") == null) {
+            System.setProperty("java.net.preferIPv4Stack", "true");
+        }
         if (args.length > 0 && "server".equalsIgnoreCase(args[0])) {
             edu.vku.lancord.server.ServerMain.main(args);
             return;

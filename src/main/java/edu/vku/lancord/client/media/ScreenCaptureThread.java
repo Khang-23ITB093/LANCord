@@ -12,7 +12,9 @@ import java.io.IOException;
 
 public class ScreenCaptureThread extends Thread {
     private static final int FPS_LIMIT = 10; // 10 FPS for screen sharing
-    private static final float JPEG_QUALITY = 0.5f; // 50% quality
+    private static final float JPEG_QUALITY = 0.42f;
+    private static final float JPEG_FALLBACK_QUALITY = 0.30f;
+    private static final int TARGET_MAX_JPEG_BYTES = 55_000;
 
     private final UDPStreamSender sender;
     private volatile boolean running;
@@ -44,6 +46,12 @@ public class ScreenCaptureThread extends Thread {
                 listener.accept(scaled);
             }
             byte[] jpeg      = toJpeg(scaled, JPEG_QUALITY);
+            if (jpeg.length > TARGET_MAX_JPEG_BYTES) {
+                byte[] compact = toJpeg(scaled, JPEG_FALLBACK_QUALITY);
+                if (compact.length > 0) {
+                    jpeg = compact;
+                }
+            }
             boolean keyframe = (frameIndex % 20 == 0);
             try {
                 sender.sendScreen(jpeg, keyframe);

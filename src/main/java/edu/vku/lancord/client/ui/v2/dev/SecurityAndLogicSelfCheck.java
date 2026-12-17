@@ -2,6 +2,9 @@ package edu.vku.lancord.client.ui.v2.dev;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.vku.lancord.client.network.TCPConnection;
+import edu.vku.lancord.client.udp.UDPHeader;
+import edu.vku.lancord.client.udp.UDPStreamReceiver;
+import edu.vku.lancord.client.udp.UDPStreamSender;
 import edu.vku.lancord.client.ui.v2.app.AppBootstrap;
 import edu.vku.lancord.client.ui.v2.components.DelayedActionButton;
 import edu.vku.lancord.client.ui.v2.components.GroupCard;
@@ -22,6 +25,12 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import java.net.DatagramSocket;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.util.Arrays;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -67,6 +76,8 @@ public class SecurityAndLogicSelfCheck {
             System.err.println("FAIL FX tests timeout");
             System.exit(1);
         }
+
+        testUdpUnicastFallbackDelivery();
 
         System.out.println("== SecurityAndLogicSelfCheck failures: " + failures.get() + " ==");
         Platform.exit();
@@ -277,5 +288,89 @@ public class SecurityAndLogicSelfCheck {
         } finally {
             rootLogger.removeHandler(capture);
         }
+    }
+
+    private static void testUdpUnicastFallbackDelivery() {
+        UDPStreamReceiver receiver = null;
+        UDPStreamSender sender = null;
+        try {
+            int port;
+            try (DatagramSocket probe = new DatagramSocket(0)) {
+                port = probe.getLocalPort();
+            }
+            String lanIp = findLocalNonLoopbackIpv4();
+            byte[] expected = new byte[12_000];
+            for (int i = 0; i < expected.length; i++) {
+                expected[i] = (byte) (i * 31 + 7);
+            }
+            CountDownLatch receivedLatch = new CountDownLatch(1);
+            AtomicReference<byte[]> receivedPayload = new AtomicReference<>();
+            AtomicInteger receivedSender = new AtomicInteger(0);
+
+            receiver = new UDPStreamReceiver("230.0.0.250", port, (sid, mediaType, data) -> {
+                if (sid == (byte) 2 && mediaType == UDPHeader.MEDIA_SCREEN) {
+                    receivedSender.set(sid);
+                    receivedPayload.set(data);
+                    receivedLatch.countDown();
+                }
+            }, null);
+            receiver.setLocalSenderId((byte) 1);
+            receiver.start();
+
+            sender = new UDPStreamSender("230.0.0.250", port, (byte) 1, null);
+            if (lanIp != null) {
+                sender.setUnicastPeers(List.of("127.0.0.1", lanIp));
+                check("UDPStreamSender skips loopback and keeps LAN peer", sender.hasUnicastPeers());
+                sender.setUseUnicastFallback(true);
+            }
+
+            // Self-echo packet (senderId=1) must not mark lastRemotePacketAtMs
+            sender.sendScreen(new byte[]{1, 2, 3, 4}, false);
+            Thread.sleep(150);
+            check("UDPStreamReceiver ignores self-echo for lastRemotePacketAtMs",
+                    receiver.getLastRemotePacketAtMs() == 0L);
+
+            // Remote packet (senderId=2, fragmented > 10 KB)
+            sender.setSenderId((byte) 2);
+            sender.sendScreen(expected, true);
+
+            boolean ok = receivedLatch.await(3, TimeUnit.SECONDS);
+            check("UDP fragmented screen frame delivered via " + (lanIp != null ? "P2P unicast" : "multicast"),
+                    ok && receivedSender.get() == 2 && Arrays.equals(expected, receivedPayload.get()));
+            check("UDPStreamReceiver updated lastRemotePacketAtMs for remote sender",
+                    receiver.getLastRemotePacketAtMs() > 0L);
+        } catch (Exception e) {
+            System.err.println("FAIL [testUdpUnicastFallbackDelivery]: " + e.getMessage());
+            failures.incrementAndGet();
+        } finally {
+            if (sender != null) {
+                sender.close();
+            }
+            if (receiver != null) {
+                receiver.stop();
+            }
+        }
+    }
+
+    private static String findLocalNonLoopbackIpv4() {
+        try {
+            Enumeration<NetworkInterface> nics = NetworkInterface.getNetworkInterfaces();
+            while (nics.hasMoreElements()) {
+                NetworkInterface ni = nics.nextElement();
+                if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) {
+                    continue;
+                }
+                Enumeration<InetAddress> addrs = ni.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress ia = addrs.nextElement();
+                    if (ia instanceof Inet4Address && !ia.isLoopbackAddress() && !ia.isLinkLocalAddress()) {
+                        return ia.getHostAddress();
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[SelfCheck] findLocalNonLoopbackIpv4: " + e.getMessage());
+        }
+        return null;
     }
 }

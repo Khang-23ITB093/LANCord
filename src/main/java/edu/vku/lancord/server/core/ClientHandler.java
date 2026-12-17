@@ -75,6 +75,42 @@ public class ClientHandler implements Runnable {
         return remoteAddress;
     }
 
+    /** IP cục bộ trên socket server đang tiếp nhận client này. */
+    public String getLocalAddress() {
+        if (socket == null || socket.getLocalAddress() == null) {
+            return null;
+        }
+        return socket.getLocalAddress().getHostAddress();
+    }
+
+    /**
+     * Phân giải IP LAN của {@code peer} đứng từ góc nhìn của {@code recipient}.
+     * Nếu {@code peer} nối qua loopback (cùng máy với server) thì thay bằng IP local
+     * trên socket của {@code recipient} để máy LAN kia gửi UDP Unicast về đúng máy server.
+     */
+    public static String resolvePeerLanIp(ClientHandler peer, ClientHandler recipient) {
+        if (peer == null) {
+            return null;
+        }
+        String peerIp = peer.getRemoteAddress();
+        if (peerIp == null || peerIp.isBlank() || "?".equals(peerIp)) {
+            return null;
+        }
+        if (isLoopbackIp(peerIp)) {
+            String recipientLocal = recipient == null ? null : recipient.getLocalAddress();
+            if (recipientLocal != null && !recipientLocal.isBlank() && !isLoopbackIp(recipientLocal)) {
+                return recipientLocal;
+            }
+            return null;
+        }
+        return peerIp;
+    }
+
+    private static boolean isLoopbackIp(String ip) {
+        String s = ip.trim();
+        return s.startsWith("127.") || "::1".equals(s) || "0:0:0:0:0:0:0:1".equals(s);
+    }
+
     /** Cổng TCP phía client của socket kết nối hiện tại. */
     public int getRemotePort() {
         return remotePort;
@@ -798,6 +834,14 @@ public class ClientHandler implements Runnable {
         String ip = ServerManager.allocateMulticastIp(ServerManager.dmNamespaceKey(callerId, receiverId));
         int port = 9999;
 
+        ClientHandler callerHandler = ServerManager.getHandler(callerId);
+        ClientHandler receiverHandler = ServerManager.getHandler(receiverId);
+        if (receiverHandler == null) {
+            receiverHandler = this;
+        }
+        String peerIpForCaller = resolvePeerLanIp(receiverHandler, callerHandler);
+        String peerIpForReceiver = resolvePeerLanIp(callerHandler, receiverHandler);
+
         ObjectNode callerNode = JsonUtil.createObjectNode();
         callerNode.put("channelId", channelId);
         callerNode.put("groupId", 0);           // 0 = DM
@@ -806,6 +850,9 @@ public class ClientHandler implements Runnable {
         callerNode.put("senderId", (byte) 1);
         callerNode.put("userId", callerId);
         callerNode.put("otherUserId", receiverId);
+        if (peerIpForCaller != null) {
+            callerNode.put("peerIp", peerIpForCaller);
+        }
         ServerManager.sendToUser(callerId, new Message(MessageType.STREAM_STARTED, callerNode));
 
         ObjectNode receiverNode = JsonUtil.createObjectNode();
@@ -816,6 +863,9 @@ public class ClientHandler implements Runnable {
         receiverNode.put("senderId", (byte) 2);
         receiverNode.put("userId", receiverId);
         receiverNode.put("otherUserId", callerId);
+        if (peerIpForReceiver != null) {
+            receiverNode.put("peerIp", peerIpForReceiver);
+        }
         ServerManager.sendToUser(receiverId, new Message(MessageType.STREAM_STARTED, receiverNode));
     }
 
